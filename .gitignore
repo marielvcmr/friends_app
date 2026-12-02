@@ -1,0 +1,97 @@
+# ==========================
+# Dependencies
+# ==========================
+node_modules/
+.pnpm-store/
+
+# ==========================
+# Environment variables
+# ==========================
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# ==========================
+# Build outputs
+# ==========================
+dist/
+build/
+web-build/
+out/
+coverage/
+*.tsbuildinfo
+
+# ==========================
+# Expo / React Native
+# ==========================
+.expo/
+.expo-shared/
+expo-env.d.ts
+.metro-health-check*
+.react-native/
+
+# Generated native directories (Expo CNG)
+/frontend/android/
+/frontend/ios/
+
+# ==========================
+# Android / iOS builds
+# ==========================
+*.apk
+*.aab
+*.ipa
+.gradle/
+local.properties
+
+# ==========================
+# Credentials and certificates
+# ==========================
+credentials.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.suo
+
+# ==========================
+# Backend local storage
+# ==========================
+/backend/uploads/
+/backend/tmp/
+
+# ==========================
+# Logs
+# ==========================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ==========================
+# Testing and caching
+# ==========================
+.cache/
+.eslintcache
+.nyc_output/
+
+# ==========================
+# IDE / Editors
+# ==========================
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# ==========================
+# Operating system
+# ==========================
+.DS_Store
+Thumbs.db
+Desktop.ini
