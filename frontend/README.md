@@ -70,43 +70,38 @@ frontend/
 |---|---|
 | login | email/username + password; visibilidad y errores; link registro |
 | register/credentials | username, email, password y confirmación |
-| register/about | nombre, nacimiento, bio, selección de 2–10 intereses |
+| register/about | nombre, apellido, nacimiento, bio, selección de 2–10 intereses |
 | register/photo | avatar iniciales, cambiar color, cámara/galería, skip/create |
 | explore | no amigos ni pendientes, búsqueda secundaria, chips, tarjetas, Add, perfil |
 | requests | Received/Sent; swipe izquierda/right y botones; cancelar enviadas; match al aceptar |
-| chats | conversaciones, búsqueda, fecha relativa, badges, historial bloqueado si unfriend |
+| chats | conversaciones, búsqueda, fecha relativa, badges, historial solo lectura si unfriend |
 | chats/[id] | mensajes texto/imagen, timestamps, composer, retry, vista imagen, solo lectura si no amigos |
 | friends | lista, búsqueda, chat, perfil y menú remove con confirmación |
-| profile | mis datos, fotos, mural propio CRUD, editar, settings |
+| profile | mis datos, fotos, mural propio CRUD con texto e imágenes, editar, settings |
 | users/[id] | perfil ajeno, Add/Pending/Chat según relación; fotos/mural solo amigos |
 | edit-profile | editar datos, avatar, contraseña/email con currentPassword |
 | settings | cerrar sesión, eliminar cuenta con confirmación y password |
 
 Registro guarda datos temporalmente en RegistrationContext (no disco, limpiar password al finalizar); al último paso registrar una sola vez, guardar token y luego subir/vincular foto opcional. Si foto falla, cuenta creada: mostrar aviso y reintentar desde perfil, no repetir registro. AuthContext restaura token y valida /auth/me antes de mostrar tabs; proteger rutas privadas, reset de navegación al logout. SocialContext maneja conteos de solicitudes/no leídos e invalidaciones socket. Sin push. Refrescar al volver al foreground.
 
-## Componentes reutilizables
-| Componente | Props principales / uso |
+## Pantallas y flujo
+| Ruta | Función |
 |---|---|
-| AppButton | label,variant,disabled,loading,onPress; primary/secondary/danger |
-| FormInput | label,value,onChangeText,error,secure,helper; auth/edit |
-| Screen | children,scroll; safe area, teclado, padding |
-| ScreenHeader | title,subtitle,onBack,action |
-| StepProgress | step,total=3 |
-| Avatar | name,color,mediaId,size; fallback iniciales |
-| SearchInput | value,onChangeText,placeholder |
-| InterestChip / InterestPicker | selected,common,onPress; registro y perfiles |
-| PersonCard | user,commonInterests,action,onOpen; Explore |
-| SwipeRequestCard | request,onAccept,onReject,onOpen; gesture + botones |
-| SegmentedControl | options,value,onChange |
-| FriendRow / ChatRow | peer,subtitle,unread,onPress,onAction |
-| ProfileHeader | user,relationship,action |
-| PhotoGrid | photos,editable,onAdd,onRemove,onOpen |
-| WallPost / WallComposer | post,onEdit,onDelete; text,onSubmit |
-| MessageBubble | message,isMine,status,onRetry,onOpenImage |
-| MessageComposer | text,onChange,onSend,onPickImage,disabled |
-| ConfirmDialog | title,description,onConfirm,onCancel |
-| EmptyState / ErrorState / LoadingState | texto, acción/retry |
-| Badge / TabIcon | count,active |
+| login | email/username + password; visibilidad y errores; link registro |
+| register/credentials | username, email, password y confirmación |
+| register/about | nombre, apellido, nacimiento, bio, selección de 2–10 intereses |
+| register/photo | avatar iniciales, cambiar color, cámara/galería, skip/create |
+| explore | no amigos ni pendientes, búsqueda secundaria, chips, tarjetas, Add, perfil |
+| requests | Received/Sent; swipe izquierda/right y botones; cancelar enviadas; match al aceptar |
+| chats | conversaciones, búsqueda, fecha relativa, badges, historial solo lectura si unfriend |
+| chats/[id] | mensajes texto/imagen, timestamps, composer, retry, vista imagen, solo lectura si no amigos |
+| friends | lista, búsqueda, chat, perfil y menú remove con confirmación |
+| profile | mis datos, fotos, mural propio CRUD con texto e imágenes, editar, settings |
+| users/[id] | perfil ajeno, Add/Pending/Chat según relación; fotos/mural solo amigos |
+| edit-profile | editar datos, avatar, contraseña/email con currentPassword |
+| settings | cerrar sesión, eliminar cuenta con confirmación y password |
+
+Registro guarda datos temporalmente en RegistrationContext (no disco, limpiar password al finalizar); al último paso registrar una sola vez, guardar token y luego subir/vincular foto opcional. Si foto falla, cuenta creada: mostrar aviso y reintentar desde perfil, no repetir registro. AuthContext restaura token y valida /auth/me antes de mostrar tabs; proteger rutas privadas, reset de navegación al logout. SocialContext maneja conteos de solicitudes/no leídos e invalidaciones socket. Sin push. Refrescar al volver al foreground.
 
 ## Diseño
 Fondo #F6F5F1, texto #171719, acento #5738F5, lavanda #DDD6FA, superficie #FFFFFF, secundario #77767C; éxito #0E8B75, peligro #E34843. Tipografía sans (sistema al inicio), títulos 26–30 bold, cuerpo 14–16, meta 12. Radio cards 18, inputs 14, spacing base 4/8/12/16/24. Touch targets >=48dp, contraste y etiquetas accesibles; swipe siempre tiene alternativa por botón. Cinco tabs Explore / Requests / Chats / Friends / Profile. Modo claro inicialmente; no indicador online falso (los puntos de referencia visual se omiten). 

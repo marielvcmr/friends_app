@@ -8,40 +8,70 @@ MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `cr
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
-| username | string único y requerido, con al menos 5 caracteres, debe comenzar por letra. Debe contener solo letras |
+| username | string único y requerido, con al menos 5 caracteres. Debe contener solo letras |
 | email | string único y requerido, normalizado lowercase. Debe verificarse que tenga el formato de un correo |
-| passwordHash | string, requerido, bcrypt, select false; password debe tener al menos 5 caracteres y maximo 12. Debe estar compuesta por letras mayusculas, minusculas, numeros, caracteres especiales (., #, $,*)  |
-| name | string, requerido 2–15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase  |
-| Lastname | string, requerido 2–15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase |
+| passwordHash | string, requerido, bcrypt, select false; Validacion de password ( por separado) debe tener al menos 8 caracteres y maximo 20. Debe estar compuesta por letras mayusculas, minusculas, numeros, caracteres especiales (., #, $,*)  |
+| name | string, requerido min 2 - max 15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase  |
+| lastName | string, requerido 2–15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase |
 | birthDate | string YYYY-MM-DD, fecha válida, edad >=18 al registrar/editar |
 | bio | string 0–300, default vacío |
 | interests | string[] catálogo fijo, 2–10 distintos |
 | avatarColor | enum purple, red, teal, blue, orange, slate, magenta |
 | avatarMediaId | ObjectId media nullable |
 | photoIds | ObjectId[] media, máximo 6, sin duplicados |
+| deletingAt | Date nullable, default null, campo interno no expuesto en DTO |
 
 Índices unique username/email; interests multikey. Búsqueda por nombre/username con regex escapada y longitud limitada; apropiada al tamaño académico, revisar escala si crece. Avatar iniciales de name y color persistido; elegir otro color no requiere imagen. Edad derivada de fecha de nacimiento, nunca persistida. DOB privada, edad visible. Intereses canónicos: music, movies, gaming, sports, fitness, travel, food, cooking, reading, art, photography, tech, fashion, nature, pets, dancing, languages, volunteering, anime.
 
 ## friendships
+## friendships
+
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
 | userA, userB | ObjectId users, orden lexicográfico de IDs, distintos |
-| requesterId | ObjectId user exactamente uno de los dos del par |
+| requesterId | ObjectId users, exactamente uno de los dos del par |
 | status | pending, accepted, rejected, cancelled, removed |
 
-Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,createdAt)`, `(userA,status)`, `(userB,status)`. Una única relación por par, no duplicar array de amigos en user. `pending → accepted/rejected/cancelled`; `accepted → removed`; estados rejected/cancelled/removed → pending con nuevo emisor/receptor, reset respondedAt. `createdAt` original; updatedAt para nuevo envío (orden de solicitudes por updatedAt asc; index adicional recipientId,status,updatedAt). Aceptar genera o recupera chat único, no crea un segundo chat tras rematch.
+Índices:
+- Unique `(userA, userB)`.
+- `(userA, status, updatedAt)`.
+- `(userB, status, updatedAt)`.
+- `(requesterId, status, updatedAt)`.
+
+Una única relación por par de usuarios. No duplicar array de amigos en users.
+
+Transiciones de estado:
+- pending → accepted/rejected/cancelled.
+- accepted → removed.
+- rejected/cancelled/removed → pending, actualizando requesterId.
+
+El receptor se obtiene a partir del integrante del par que no corresponde a requesterId.
+
+Las solicitudes recibidas corresponden a relaciones pending en las que participa el usuario y requesterId es distinto de su ID.
+
+Las solicitudes enviadas corresponden a relaciones pending en las que requesterId coincide con el ID del usuario.
+
+Solo el receptor puede aceptar o rechazar una solicitud. Solo el emisor puede cancelarla. Cualquiera de los dos usuarios puede eliminar una amistad aceptada.
+
+createdAt conserva la fecha original de creación de la relación. updatedAt registra la última modificación y permite ordenar las solicitudes pendientes por fecha de envío ascendente.
+
+Aceptar una solicitud genera o recupera un chat único. No se crea un segundo chat tras un rematch.
 
 ## chats
+## chats
+
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
-| friendshipId | ObjectId friendships, unique |
+| friendshipId | ObjectId friendships, requerido, unique |
 | lastMessageId | ObjectId messages nullable |
 | lastMessageAt | Date nullable |
-| readA,readB | `{messageId:ObjectId,createdAt:Date}` nullable |
+| readA, readB | {messageId:ObjectId, createdAt:Date} nullable |
 
-Índices unique friendshipId; `(userA,lastMessageAt)`, `(userB,lastMessageAt)`. Lista de chats incluye vacíos tras match. UnreadCount se calcula contando mensajes ajenos posteriores a cursor de lectura (tupla createdAt/_id). No contar mensajes propios. El permiso de envío requiere amistad accepted y canSend. En unfriend conservar historial y bloquear nuevos mensajes; rematch reactiva. `lastMessageAt` nulo usa createdAt para ordenar.
+Índice unique sobre friendshipId.
+Los participantes del chat se obtienen mediante userA y userB de la relación friendships asociada.
+readA corresponde a userA y readB corresponde a userB de dicha relación. La lista de chats incluye conversaciones vacías creadas tras un match. unreadCount se calcula contando mensajes ajenos posteriores al cursor de lectura (tupla createdAt/_id). No contar mensajes propios. El cursor de lectura solo puede avanzar y debe referenciar un mensaje perteneciente al chat. Solo los participantes pueden acceder al chat y su historial. El permiso de envío requiere que el status de la amistad asociada sea accepted. Al eliminar una amistad se conserva el historial y se bloquea el envío de nuevos mensajes. Un rematch permite volver a enviar mensajes en el mismo chat. lastMessageId y lastMessageAt se actualizan al persistir un nuevo mensaje. Si lastMessageAt es null, utilizar createdAt para ordenar la conversación.
 
 ## messages
 | Campo | Tipo / reglas |
@@ -57,32 +87,150 @@ Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,c
 Índice `(chatId,createdAt:-1,_id:-1)` para cursor estable; unique `(chatId,senderId,clientMessageId)`. Fecha de servidor. Una imagen por mensaje, sin captions para MVP. Persistir antes de publicar; usar ack e idempotencia. No edición/borrado individual de mensajes en MVP.
 
 ## media
+## media
+
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
 | ownerId | ObjectId users |
 | purpose | avatar, profile, chat, post |
-| chatId | ObjectId chats solo si purpose chat |
+| chatId | ObjectId chats, requerido si purpose es chat; null en otros casos |
 | storageKey | string unique (objeto privado) |
 | mimeType | image/jpeg, image/png, image/webp |
-| size | Tamaño del archivo en bytes. Máximo 5 MB (5 MiB) |
+| size | Integer, tamaño del archivo en bytes. Máximo 5 MiB (5242880 bytes) |
 | status | staged, attached, deleting |
 
-Índices `(ownerId,purpose)`, `(status,createdAt)`, unique storageKey. Solo reutilizar mismo mediaId en reintento del mismo mensaje; un adjunto por vínculo. No guardar bytes en Mongo. Archivo staged visible solo dueño, attached con permisos del recurso asociado, deleting inaccesible. Limpieza periódica elimina objeto y luego documento; reintentar si falla. No usar TTL Mongo para borrar metadata sin borrar objeto.
+Índices:
+- `(ownerId, purpose)`.
+- `(status, createdAt)`.
+- Unique `storageKey`.
+
+No guardar bytes de imágenes en MongoDB. Almacenar únicamente metadatos y referencias al archivo.
+
+Cada imagen debe pertenecer al usuario que la subió y estar asociada a un único recurso según su purpose:
+
+- avatar: users.avatarMediaId.
+- profile: users.photoIds.
+- chat: messages.mediaId.
+- post: posts.mediaId.
+
+Validar que ownerId corresponda al usuario que realiza la asociación y que purpose coincida con el recurso correspondiente.
+
+Para imágenes de chat, validar también que chatId corresponda a la conversación donde se enviará el mensaje.
+
+Solo reutilizar el mismo mediaId en el reintento de una misma operación idempotente. No asociar una imagen a múltiples recursos.
+
+Estados:
+- staged: imagen subida, pendiente de asociación.
+- attached: imagen asociada a un recurso.
+- deleting: imagen pendiente de eliminación definitiva.
+
+Al asociar una imagen a un recurso, cambiar su status de staged a attached dentro de la misma transacción.
+
+Permisos de lectura:
+- staged: visible únicamente para el propietario.
+- attached: visible según los permisos del recurso asociado.
+- deleting: inaccesible.
+
+Las imágenes de publicaciones solo pueden visualizarse si el usuario tiene permiso para acceder a la publicación correspondiente.
+
+Al eliminar o sustituir una imagen asociada a un recurso, marcar la imagen anterior como deleting.
+
+La limpieza periódica elimina imágenes staged expiradas y archivos deleting. Eliminar primero el objeto del storage y posteriormente el documento de MongoDB. Reintentar si falla.
+
+No utilizar TTL de MongoDB para eliminar metadatos sin eliminar previamente el archivo del storage.
 
 ## posts
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
-| authorId | ObjectId users |
-| text | string 1–500, trim |
-| mediaId | ObjectId nullable |
-| createdAt | Date non-nullable |
+| authorId | ObjectId users, requerido |
+| text | string 1–500, trim, nullable |
+| mediaId | ObjectId media, nullable |
 
-Índice `(authorId,createdAt:-1,_id:-1)`. Mural de texto propio, lectura dueño/amigos; sin likes/comentarios/feed. Editar no cambia createdAt.
+Índices:
+- `(authorId, createdAt:-1, _id:-1)`.
+- Unique parcial sobre mediaId cuando su valor es ObjectId.
+
+Mural propio con publicaciones de texto e imágenes.
+
+Cada publicación debe contener texto, una imagen o ambos. No se permiten publicaciones vacías.
+
+Máximo una imagen por publicación.
+
+Si mediaId no es null, la imagen debe:
+- Pertenecer al autor de la publicación.
+- Tener purpose post.
+- Tener status staged al realizar una nueva asociación.
+- No estar asociada previamente a otro recurso.
+
+Al crear o actualizar una publicación con una nueva imagen, cambiar el status de dicha imagen a attached.
+
+Solo el propietario puede crear, editar y eliminar sus publicaciones.
+
+Solo el propietario del mural y sus amigos pueden visualizar las publicaciones.
+
+Las publicaciones se ordenan por createdAt descendente.
+
+Editar una publicación no modifica createdAt.
+
+Al eliminar una publicación, marcar su imagen asociada como deleting.
+
+Al sustituir o retirar una imagen durante la edición, marcar la imagen anterior como deleting.
+
+Sin likes, comentarios ni feed general.
 
 ## Integridad y eliminación
-Mongo no aplica FK: services verifican referencias. Operaciones relacionadas (aceptar/remover, enviar mensaje, asociar media, actualizar lectura y eliminar cuenta) usan transacciones de Atlas donde corresponda. Al enviar y al remover escribir chat para provocar conflicto y reintento ante concurrencia. Validar cuenta activa en transacciones mutadoras y coordinar borrado mediante escritura de usuario/estado de eliminación si se necesita; revocar sockets. Borrar cuenta elimina usuario, posts, friendships, chats de ambos participantes, mensajes de dichos chats (incluidos del amigo) y marca media propia y adjuntos de chats eliminados como deleting, conservando metadata hasta limpieza del storage. No conservar huérfanos ni devolver datos de cuenta eliminada. Esta política destructiva para ambos historiales está pendiente de aprobación. Para evitar carreras de borrado, añadir campo interno `deletingAt` Date nullable a users y rechazar nuevas operaciones del usuario o sobre él mientras exista; ejecutar limpieza transaccional e idempotente, script de recuperación si falla. Para implementación académica limitar a una instancia del backend; serializar operaciones por usuario/par en services y mantener restricciones DB.
+
+MongoDB no aplica restricciones FK. Los services verifican la existencia, propiedad y permisos de las referencias.
+
+Las operaciones relacionadas utilizan transacciones de Atlas cuando corresponda:
+- Aceptar o eliminar amistades.
+- Enviar mensajes.
+- Asociar o sustituir imágenes.
+- Crear, editar o eliminar publicaciones con imágenes.
+- Actualizar cursores de lectura.
+- Eliminar cuentas.
+
+Al enviar mensajes y eliminar amistades, escribir sobre el chat correspondiente para provocar un conflicto y reintentar ante operaciones concurrentes.
+
+Validar que las cuentas involucradas estén activas antes de realizar operaciones mutadoras.
+
+Al iniciar la eliminación de una cuenta, establecer deletingAt y rechazar nuevas operaciones del usuario o sobre él. Revocar el acceso y desconectar sus sockets.
+
+Eliminar una cuenta implica:
+- Eliminar sus publicaciones.
+- Eliminar sus relaciones de amistad.
+- Eliminar los chats en los que participa.
+- Eliminar los mensajes de dichos chats, incluidos los enviados por otros usuarios.
+- Marcar como deleting las imágenes propias y las imágenes adjuntas a los chats eliminados.
+- Eliminar el documento del usuario al completar la limpieza de referencias.
+
+Conservar los metadatos de media hasta completar la limpieza del storage.
+
+No conservar referencias huérfanas ni devolver datos de cuentas eliminadas.
+
+Ejecutar la eliminación de forma transaccional e idempotente, con un script de recuperación si falla.
+
+Para la implementación académica, limitar a una instancia del backend, serializar operaciones por usuario/par en services y mantener las restricciones de la base de datos.
 
 ## Casos de prueba
-Registro sin imagen, duplicados y edad; permisos entre desconocidos/amigos; solicitudes cruzadas simultáneas; aceptar dos veces no duplica chat; unfriend impide envío por REST y socket; rematch recupera chat; retry no duplica mensaje; paginación sin saltos; imagen ajena rechazada; cuenta eliminada invalida JWT y socket, no quedan referencias activas ni archivos accesibles.
+
+- Registro sin imagen, usuarios duplicados y validación de edad.
+- Permisos entre desconocidos y amigos.
+- Solicitudes cruzadas simultáneas.
+- Aceptar dos veces no duplica el chat.
+- Cancelar una solicitud pendiente.
+- Eliminar una amistad impide enviar nuevos mensajes.
+- Rematch recupera el chat existente.
+- Reintentar el envío no duplica mensajes.
+- Paginación de mensajes sin saltos ni duplicados.
+- Imagen perteneciente a otro usuario rechazada.
+- Publicaciones de texto, imagen o ambos.
+- Publicaciones vacías rechazadas.
+- Imágenes con purpose incorrecto rechazadas.
+- Reutilización de imágenes ya asociadas rechazada.
+- Sustituir o eliminar una imagen de una publicación marca la anterior como deleting.
+- Usuarios no amigos no pueden acceder al mural ni a sus imágenes.
+- Cuenta eliminada invalida JWT y socket.
+- No quedan referencias activas ni archivos accesibles de cuentas eliminadas.

@@ -49,7 +49,7 @@ Base `/api/v1`. JSON salvo subida de imágenes y lectura de archivo. JWT Bearer 
 
 | Método y ruta | Entrada y comportamiento |
 |---|---|
-| POST /auth/register | username,email,password,name,birthDate,bio?,interests,avatarColor; devuelve `{token,user}`; foto se sube después del alta |
+| POST /auth/register | username,email,password,name,lastName,birthDate,bio?,interests,avatarColor; devuelve `{token,user}`; foto se sube después del alta |
 | POST /auth/login | login (email o username), password; `{token,user}` |
 | GET /auth/me | perfil privado |
 | PATCH /users/me | campos editables, password opcional con currentPassword para email/password |
@@ -62,18 +62,18 @@ Base `/api/v1`. JSON salvo subida de imágenes y lectura de archivo. JWT Bearer 
 | DELETE /users/me/photos/:mediaId | retirar foto propia |
 | POST /friendships | `{recipientId}`; crea pendiente o reenvía si permitido; no autoaceptar solicitudes cruzadas |
 | GET /friendships?status=received\|sent\|accepted | lista con perfil de contraparte y estado; recibidas primero las más antiguas |
-| PATCH /friendships/:id | `{action:'accept'|'reject'|'cancel'|'remove'}`; verifica actor y transición; devuelve `{friendship,chat?}` |
+| PATCH /friendships/:id | `{action:'accept'\|'reject'\|'cancel'\|'remove'}`; verifica actor y transición; devuelve `{friendship,chat?}` |
 | GET /chats | chats propios ordenados por último mensaje; contraparte, lastMessage, unreadCount, canSend |
 | GET /chats/:id/messages | `before?` cursor opaco, `limit`; `{data,nextCursor}` orden descendente por fecha/id; incluye solo participantes |
 | PATCH /chats/:id/read | `{messageId}` último mensaje visible; avance monotónico |
-| POST /media | multipart `file`, `purpose=avatar\|profile\|chat`; para chat exige chatId y amistad activa; `{media}` |
+| POST /media | multipart `file`, `purpose=avatar\|profile\|chat\|post`; para chat exige chatId y amistad activa; `{media}` |
 | GET /media/:id | verifica ACL y sirve bytes (Bearer); no URL pública permanente |
 | GET /users/:id/posts | dueño o amigo; paginado descendente |
-| POST /posts | `{text}`; autor de sesión |
-| PATCH /posts/:id | `{text}` solo autor |
+| POST /posts | `{text?,mediaId?}`; autor de sesión; requiere al menos uno |
+| PATCH /posts/:id | `{text?,mediaId?}` solo autor |
 | DELETE /posts/:id | solo autor |
 
-DTO común de perfil: `_id,username,name,age,bio,interests,avatarMediaId,avatarColor`; detalle agrega fotos si amigo o dueño, `relationshipStatus` y `commonInterests`; privado agrega `email,birthDate`. Edad calculada, DOB exacta privada (decisión de privacidad). Mensaje: `_id,chatId,senderId,clientMessageId,type,text,mediaId,createdAt`. Friendship: `_id,requesterId,recipientId,status,updatedAt`; chat: `_id,peer,lastMessage,unreadCount,canSend`. En listas de amistad incluir `peer`.
+DTO común de perfil: `_id,username,name,lastName,age,bio,interests,avatarMediaId,avatarColor`; detalle agrega fotos si amigo o dueño, `relationshipStatus` y `commonInterests`; privado agrega `email,birthDate`. Edad calculada, DOB exacta privada (decisión de privacidad). Mensaje: `_id,chatId,senderId,clientMessageId,type,text,mediaId,createdAt`. Friendship: `_id,requesterId,recipientId,status,updatedAt`; chat: `_id,peer,lastMessage,unreadCount,canSend`. Post: `_id,authorId,text,mediaId,createdAt,updatedAt`. En listas de amistad incluir `peer`. recipientId y canSend son campos calculados, no persistidos en MongoDB.
 
 ## Amistades y match
 Una fila/documento por par ordenado. Solo receptor acepta/rechaza, emisor cancela, cualquiera elimina amistad aceptada. Rechazada/cancelada/removida permite nueva solicitud explícita (sin crear duplicado); solicitud inversa pendiente devuelve CONFLICT y el cliente muestra Requests. Transiciones condicionales y creación idempotente de chat al aceptar en transacción. Al remover se conserva chat solo lectura; no se muestran fotos adicionales ni mural. No permitir mensajes de desconocidos. La interfaz de swipe y los botones llaman exactamente al mismo endpoint.
@@ -83,7 +83,7 @@ Socket.IO en el mismo servidor, `transports: ['websocket']` en ambos extremos; h
 
 | Evento | Dirección | Payload / resultado |
 |---|---|---|
-| message:send | cliente → servidor | `{chatId,clientMessageId,type:'text'|'image',text?,mediaId?}`; ack `{ok:true,message}` o `{ok:false,error}` |
+| message:send | cliente → servidor | `{chatId,clientMessageId,type:'text'\|'image',text?,mediaId?}`; ack `{ok:true,message}` o `{ok:false,error}` |
 | message:new | servidor → ambos | mensaje persistido |
 | friendship:updated | servidor → ambos | `{friendship,chat?}` con DTO apropiado |
 | chat:read | servidor → ambos | `{chatId,userId,messageId}` |
@@ -92,7 +92,7 @@ Socket.IO en el mismo servidor, `transports: ['websocket']` en ambos extremos; h
 `sendMessage`: validar payload, identidad, pertenencia y amistad activa; comprobar adjunto propio y del mismo chat; persistir mensaje y actualizar chat en transacción; emitir solo después de commit y responder ack. UUID clientMessageId por envío, índice único por chat/emisor/id; reintento devuelve mensaje existente sin duplicarlo (rechazar reutilización con contenido diferente). Serializar transición de amistad y envío escribiendo el chat en ambas transacciones para evitar carrera. No usar base64 en socket. Subir imagen por REST, luego enviar su mediaId. En reconexión consultar historial/lista; Socket.IO no garantiza entrega offline por sí solo. Cliente deduplica por _id/clientMessageId y conserva pendientes durante reconexión en memoria. No requiere presencia/typing en MVP.
 
 ## Seguridad y archivos
-Validar extensión real por firma, JPEG/PNG/WebP, máximo 5 MB, nombres aleatorios; storage privado, servir mediante API autorizada. Avatar visible a usuarios autenticados; galería solo amigos/dueño; adjunto solo participantes incluso tras unfriend. Media inicialmente staged, pasa a attached al vincular; borrar huérfanos staged tras 24h y objetos marcados deleting con script reintentable. No registrar tokens ni passwords. Rate limit login/registro/subidas/envíos. CORS limitado para clientes web; HTTPS/WSS desplegado. Mongoose projections y DTO explícitos. No confiar en edad, permisos o IDs calculados por cliente.
+Validar extensión real por firma, JPEG/PNG/WebP, máximo 5 MiB, nombres aleatorios; storage privado, servir mediante API autorizada. Avatar visible a usuarios autenticados; galería solo amigos/dueño; adjunto de chat solo participantes incluso tras unfriend; imágenes de publicaciones solo amigos/dueño. Media inicialmente staged, pasa a attached al vincular; borrar huérfanos staged tras 24h y objetos marcados deleting con script reintentable. No registrar tokens ni passwords. Rate limit login/registro/subidas/envíos. CORS limitado para clientes web; HTTPS/WSS desplegado. Mongoose projections y DTO explícitos. No confiar en edad, permisos o IDs calculados por cliente. Rechazar acceso y nuevas operaciones sobre cuentas con deletingAt distinto de null.
 
 ## Orden de implementación
 1. Config, conexión Mongo, errores, Zod, modelos/índices y seed de 6 usuarios ficticios.
