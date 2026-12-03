@@ -1,4 +1,7 @@
 import express from 'express';
+import { authRouter } from './routes/auth.routes.js';
+import { usersRouter } from './routes/users.routes.js';
+import { AppError } from './utils/appError.js';
 
 export function createApp() {
   const app = express();
@@ -10,6 +13,9 @@ export function createApp() {
     response.json({ status: 'ok' });
   });
 
+  api.use('/auth', authRouter);
+  api.use('/users', usersRouter);
+
   app.use('/api/v1', api);
 
   app.use((_request, response) => {
@@ -20,6 +26,12 @@ export function createApp() {
 
   app.use((error, _request, response, next) => {
     if (response.headersSent) return next(error);
+
+    if (error instanceof AppError) {
+      return response.status(error.status).json({
+        error: { code: error.code, message: error.message },
+      });
+    }
 
     if (error.type === 'entity.parse.failed') {
       return response.status(400).json({
