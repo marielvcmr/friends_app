@@ -1,0 +1,42 @@
+import express from 'express';
+
+export function createApp() {
+  const app = express();
+  const api = express.Router();
+
+  app.use(express.json());
+
+  api.get('/health', (_request, response) => {
+    response.json({ status: 'ok' });
+  });
+
+  app.use('/api/v1', api);
+
+  app.use((_request, response) => {
+    response.status(404).json({
+      error: { code: 'NOT_FOUND', message: 'Route not found' },
+    });
+  });
+
+  app.use((error, _request, response, next) => {
+    if (response.headersSent) return next(error);
+
+    if (error.type === 'entity.parse.failed') {
+      return response.status(400).json({
+        error: { code: 'BAD_REQUEST', message: 'Invalid JSON' },
+      });
+    }
+
+    if (error.type === 'entity.too.large') {
+      return response.status(413).json({
+        error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' },
+      });
+    }
+
+    return response.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+    });
+  });
+
+  return app;
+}
