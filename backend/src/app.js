@@ -2,6 +2,7 @@ import express from 'express';
 import { authRouter } from './routes/auth.routes.js';
 import { usersRouter } from './routes/users.routes.js';
 import { AppError } from './utils/appError.js';
+import { friendshipsRouter } from './routes/friendships.routes.js';
 
 export function createApp() {
   const app = express();
@@ -15,6 +16,7 @@ export function createApp() {
 
   api.use('/auth', authRouter);
   api.use('/users', usersRouter);
+  api.use('/friendships', friendshipsRouter);
 
   app.use('/api/v1', api);
 
