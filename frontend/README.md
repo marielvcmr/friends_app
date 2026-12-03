@@ -88,7 +88,7 @@ frontend/
 
 ### Reglas de interacción y validación
 
-- Username: mínimo 5 caracteres y únicamente letras. Debe ser único.
+- Username: 3–20 caracteres; letras minúsculas, números, puntos y guiones bajos. Debe ser único y normalizado a lowercase.
 - Email: formato válido y normalizado a lowercase.
 - Password: 8–20 caracteres; debe incluir mayúsculas, minúsculas, números y al menos uno de estos caracteres especiales: `. # $ *`.
 - Name y lastName: 2–15 caracteres cada uno, únicamente letras. Normalizar con primera letra mayúscula y resto minúscula.

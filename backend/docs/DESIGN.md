@@ -16,7 +16,7 @@ MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `cr
 | interests | string[] catálogo fijo, 2–10 distintos |
 | avatarColor | enum purple, red, teal, blue, orange, slate, magenta |
 | avatarMediaId | ObjectId media nullable |
-| photoIds | ObjectId[] media, máximo 6, sin duplicados |
+| photoIds | ObjectId[] media, máximo 6 fotos adicionales, sin duplicados. No incluye avatarMediaId |
 | deletingAt | Date nullable, default null, campo interno no expuesto en DTO |
 
 La fecha se almacena como YYYY-MM-DD. La interfaz puede mostrarla en formato MM/DD/YYYY. La edad mínima de 18 años se valida tanto en el registro como al editar la fecha de nacimiento.
