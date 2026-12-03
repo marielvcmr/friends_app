@@ -1,6 +1,6 @@
 # Friends — Frontend
 
-Plan para React Native + Expo (Android). Interfaz en inglés, código mayormente JS/JSX. [Mockups interactivos](../design/mockups.html). Organización inspirada en [SpoilerAlert frontend](https://github.com/marielvcmr/movies-app/blob/main/frontend/README.md).
+Plan para React Native + Expo (Android). Interfaz en inglés, código mayormente JS/JSX.
 
 ## Stack
 Expo SDK estable compatible con Expo Go / development build; React Native; Expo Router; StyleSheet; React Context + hooks; fetch centralizado; expo-secure-store (JWT); expo-image-picker (fotos); expo-image (imágenes autenticadas); react-native-gesture-handler (swipe), react-native-reanimated compatible con SDK; Socket.IO client; Zod para formularios; pnpm. Instalar módulos nativos con `npx expo install`. No Redux ni UI kit inicialmente.

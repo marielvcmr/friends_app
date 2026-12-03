@@ -1,6 +1,6 @@
 # Friends — Backend
 
-Plan técnico para API REST y chat en vivo. Diseño: [DESIGN.md](docs/DESIGN.md). Patrón de capas adaptado del [backend de SpoilerAlert](https://github.com/marielvcmr/movies-app/blob/main/backend/README.md).
+Plan técnico para API REST y chat en vivo. Diseño DB: [DESIGN.md](docs/DESIGN.md).
 
 ## Stack
 Node.js LTS >=22, Express 5, MongoDB Atlas + Mongoose, JWT + bcrypt (costo 12), Zod, Socket.IO, Multer (multipart con límites), cliente S3 compatible, pnpm. JavaScript ES modules. Un proceso HTTP con Express y Socket.IO; sin microservicios.

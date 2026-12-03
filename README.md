@@ -1,6 +1,4 @@
-# Friends
-
-> Plan de implementación, pendiente de aprobación. Interfaz en inglés; documentación en español.
+# Friends 👥
 
 Aplicación móvil Android para descubrir personas por intereses, enviar solicitudes, aceptar o rechazar amistades y conversar en tiempo real.
 
@@ -21,21 +19,7 @@ flowchart LR
  S --> DB[(MongoDB Atlas)]
  S --> IMG[Almacenamiento privado de imágenes]
 ```
-Un monorepo, dos aplicaciones independientes. El backend es la única puerta de acceso a datos y archivos. Se conserva el patrón de [movies-app](https://github.com/marielvcmr/movies-app).
-
-```text
-friends/
-  README.md
-  backend/
-    README.md
-    docs/DESIGN.md
-  frontend/
-    README.md
-  design/
-    mockups.html
-    database.mmd
-    database.svg
-```
+Un monorepo, dos aplicaciones independientes. El backend es la única puerta de acceso a datos y archivos.
 
 ## Plan general
 1. Aprobar mockups, reglas, modelo de datos y contratos API/socket.

@@ -8,10 +8,11 @@ MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `cr
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
-| username | string único, minúsculas, 3–20, `[a-z0-9._]` |
-| email | string único, normalizado lowercase |
-| passwordHash | string, bcrypt, select false; password entrada 8–72 bytes UTF-8 |
-| name | string 1–80 |
+| username | string único y requerido, con al menos 5 caracteres, debe comenzar por letra. Debe contener solo letras |
+| email | string único y requerido, normalizado lowercase. Debe verificarse que tenga el formato de un correo |
+| passwordHash | string, requerido, bcrypt, select false; password debe tener al menos 5 caracteres y maximo 12. Debe estar compuesta por letras mayusculas, minusculas, numeros, caracteres especiales (., #, $,*)  |
+| name | string, requerido 2–15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase  |
+| Lastname | string, requerido 2–15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase |
 | birthDate | string YYYY-MM-DD, fecha válida, edad >=18 al registrar/editar |
 | bio | string 0–300, default vacío |
 | interests | string[] catálogo fijo, 2–10 distintos |
@@ -26,9 +27,8 @@ MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `cr
 |---|---|
 | _id | ObjectId |
 | userA, userB | ObjectId users, orden lexicográfico de IDs, distintos |
-| requesterId, recipientId | ObjectId users, exactamente los dos del par |
+| requesterId | ObjectId user exactamente uno de los dos del par |
 | status | pending, accepted, rejected, cancelled, removed |
-| respondedAt | Date nullable |
 
 Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,createdAt)`, `(userA,status)`, `(userB,status)`. Una única relación por par, no duplicar array de amigos en user. `pending → accepted/rejected/cancelled`; `accepted → removed`; estados rejected/cancelled/removed → pending con nuevo emisor/receptor, reset respondedAt. `createdAt` original; updatedAt para nuevo envío (orden de solicitudes por updatedAt asc; index adicional recipientId,status,updatedAt). Aceptar genera o recupera chat único, no crea un segundo chat tras rematch.
 
@@ -37,8 +37,6 @@ Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,c
 |---|---|
 | _id | ObjectId |
 | friendshipId | ObjectId friendships, unique |
-| userA,userB | ObjectId users, copia inmutable del par |
-| canSend | boolean, sincronizado con accepted en transacción |
 | lastMessageId | ObjectId messages nullable |
 | lastMessageAt | Date nullable |
 | readA,readB | `{messageId:ObjectId,createdAt:Date}` nullable |
@@ -53,7 +51,7 @@ Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,c
 | senderId | ObjectId users, participante |
 | clientMessageId | string UUID, generado por cliente |
 | type | text o image |
-| text | string 1–2000 si text; null si image |
+| text | string 1–500 si text; null si image |
 | mediaId | ObjectId media si image; null si text |
 
 Índice `(chatId,createdAt:-1,_id:-1)` para cursor estable; unique `(chatId,senderId,clientMessageId)`. Fecha de servidor. Una imagen por mensaje, sin captions para MVP. Persistir antes de publicar; usar ack e idempotencia. No edición/borrado individual de mensajes en MVP.
@@ -63,11 +61,11 @@ Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,c
 |---|---|
 | _id | ObjectId |
 | ownerId | ObjectId users |
-| purpose | avatar, profile, chat |
+| purpose | avatar, profile, chat, post |
 | chatId | ObjectId chats solo si purpose chat |
 | storageKey | string unique (objeto privado) |
 | mimeType | image/jpeg, image/png, image/webp |
-| size | entero 1–5242880 bytes |
+| size | Tamaño del archivo en bytes. Máximo 5 MB (5 MiB) |
 | status | staged, attached, deleting |
 
 Índices `(ownerId,purpose)`, `(status,createdAt)`, unique storageKey. Solo reutilizar mismo mediaId en reintento del mismo mensaje; un adjunto por vínculo. No guardar bytes en Mongo. Archivo staged visible solo dueño, attached con permisos del recurso asociado, deleting inaccesible. Limpieza periódica elimina objeto y luego documento; reintentar si falla. No usar TTL Mongo para borrar metadata sin borrar objeto.
@@ -78,6 +76,8 @@ Unique `(userA,userB)`; `(recipientId,status,createdAt)`, `(requesterId,status,c
 | _id | ObjectId |
 | authorId | ObjectId users |
 | text | string 1–500, trim |
+| mediaId | ObjectId nullable |
+| createdAt | Date non-nullable |
 
 Índice `(authorId,createdAt:-1,_id:-1)`. Mural de texto propio, lectura dueño/amigos; sin likes/comentarios/feed. Editar no cambia createdAt.
 
