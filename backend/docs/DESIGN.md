@@ -2,15 +2,13 @@
 
 MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `createdAt/updatedAt` UTC en todas. No almacenar edad, conteo de amigos ni intereses comunes: se calculan. No almacenar arrays de mensajes en chats.
 
-![Diagrama](../../design/database.svg)
-
 ## users
 | Campo | Tipo / reglas |
 |---|---|
 | _id | ObjectId |
-| username | string único y requerido, con al menos 5 caracteres. Debe contener solo letras |
+| username | string único y requerido, normalizado a lowercase, de 3–20 caracteres. Solo letras minúsculas, números, puntos y guiones bajos. Regex: `^[a-z0-9._]{3,20}$` |
 | email | string único y requerido, normalizado lowercase. Debe verificarse que tenga el formato de un correo |
-| passwordHash | string, requerido, bcrypt, select false; Validacion de password ( por separado) debe tener al menos 8 caracteres y maximo 20. Debe estar compuesta por letras mayusculas, minusculas, numeros, caracteres especiales (., #, $,*)  |
+| passwordHash | string requerido, hash bcrypt, select false. La contraseña original debe tener 8–20 caracteres e incluir al menos una mayúscula, una minúscula, un número y uno de estos caracteres especiales: `. # $ *`. Nunca almacenar la contraseña original |
 | name | string, requerido min 2 - max 15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase  |
 | lastName | string, requerido 2–15 caracteres, solo letras, normalizado con primera letra upper y el resto lowercase |
 | birthDate | string YYYY-MM-DD, fecha válida, edad >=18 al registrar/editar |
@@ -21,9 +19,9 @@ MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `cr
 | photoIds | ObjectId[] media, máximo 6, sin duplicados |
 | deletingAt | Date nullable, default null, campo interno no expuesto en DTO |
 
+La fecha se almacena como YYYY-MM-DD. La interfaz puede mostrarla en formato MM/DD/YYYY. La edad mínima de 18 años se valida tanto en el registro como al editar la fecha de nacimiento.
 Índices unique username/email; interests multikey. Búsqueda por nombre/username con regex escapada y longitud limitada; apropiada al tamaño académico, revisar escala si crece. Avatar iniciales de name y color persistido; elegir otro color no requiere imagen. Edad derivada de fecha de nacimiento, nunca persistida. DOB privada, edad visible. Intereses canónicos: music, movies, gaming, sports, fitness, travel, food, cooking, reading, art, photography, tech, fashion, nature, pets, dancing, languages, volunteering, anime.
 
-## friendships
 ## friendships
 
 | Campo | Tipo / reglas |
@@ -59,7 +57,6 @@ createdAt conserva la fecha original de creación de la relación. updatedAt reg
 Aceptar una solicitud genera o recupera un chat único. No se crea un segundo chat tras un rematch.
 
 ## chats
-## chats
 
 | Campo | Tipo / reglas |
 |---|---|
@@ -86,7 +83,6 @@ readA corresponde a userA y readB corresponde a userB de dicha relación. La lis
 
 Índice `(chatId,createdAt:-1,_id:-1)` para cursor estable; unique `(chatId,senderId,clientMessageId)`. Fecha de servidor. Una imagen por mensaje, sin captions para MVP. Persistir antes de publicar; usar ack e idempotencia. No edición/borrado individual de mensajes en MVP.
 
-## media
 ## media
 
 | Campo | Tipo / reglas |

@@ -25,7 +25,8 @@ backend/
                   chats.routes.js, media.routes.js, posts.routes.js
     middlewares/  auth.js, validate.js, upload.js, errorHandler.js
     schemas/      auth.schema.js, user.schema.js, friendship.schema.js,
-                  message.schema.js, post.schema.js
+              chat.schema.js, message.schema.js, media.schema.js,
+              post.schema.js
     controllers/  auth.controller.js, users.controller.js, friendships.controller.js,
                   chats.controller.js, media.controller.js, posts.controller.js
     services/     auth.service.js, users.service.js, friendships.service.js,
@@ -47,6 +48,21 @@ backend/
 ## Contrato REST
 Base `/api/v1`. JSON salvo subida de imágenes y lectura de archivo. JWT Bearer (7 días, propuesta); cada petición verifica que el usuario existe. Solo register/login son públicos. Todas las listas salvo historial usan `{data,page,limit,total}`, 20 por defecto, máximo 50. Errores `{error:{code,message,details?}}`; Zod devuelve detalles por campo. Códigos: VALIDATION_ERROR/400, BAD_REQUEST/400, UNAUTHORIZED/401, FORBIDDEN/403, NOT_FOUND/404, CONFLICT/409, PAYLOAD_TOO_LARGE/413, INTERNAL_ERROR/500. IDs ObjectId como strings; timestamps UTC ISO. No exponer email ajeno, hash, claves de almacenamiento. Respuestas de entidad `{user}`, `{friendship}`, `{chat}`, `{post}`, `{media}`; creaciones 201, lecturas/ediciones 200, borrados 204 salvo que se indique.
 
+### Reglas de validación
+
+Las validaciones se aplican en backend mediante Zod y deben coincidir con `docs/DESIGN.md`.
+
+- Username: 3–20 caracteres, letras minúsculas, números, puntos y guiones bajos. Regex: `^[a-z0-9._]{3,20}$`. Normalizar a lowercase y exigir unicidad.
+- Password: 8–20 caracteres; debe incluir mayúscula, minúscula, número y al menos uno de estos caracteres especiales: `. # $ *`.
+- Birth date: fecha válida, edad mínima de 18 años tanto en registro como en edición.
+- Name y lastName: 2–15 caracteres cada uno.
+- Bio: máximo 300 caracteres.
+- Interests: entre 2 y 10 intereses distintos del catálogo permitido.
+- Avatar color: enum definido en `docs/DESIGN.md`.
+- Profile photos: máximo 6 fotos adicionales, sin contar el avatar.
+- Posts: texto de 1–500 caracteres cuando exista; máximo una imagen. Se requiere texto, imagen o ambos.
+- Chat messages: texto de 1–500 caracteres o una imagen por mensaje, sin captions.
+
 | Método y ruta | Entrada y comportamiento |
 |---|---|
 | POST /auth/register | username,email,password,name,lastName,birthDate,bio?,interests,avatarColor; devuelve `{token,user}`; foto se sube después del alta |
@@ -54,14 +70,14 @@ Base `/api/v1`. JSON salvo subida de imágenes y lectura de archivo. JWT Bearer 
 | GET /auth/me | perfil privado |
 | PATCH /users/me | campos editables, password opcional con currentPassword para email/password |
 | DELETE /users/me | currentPassword; borrar cuenta según DESIGN; revocar acceso inmediatamente |
-| GET /users | Explore: q?, interests? (CSV), page,limit; excluir yo, amigos y solicitudes pendientes; ordenar por intereses comunes, _id de desempate |
-| GET /users/:id | perfil filtrado por relación, relationshipStatus, commonInterests; mural por ruta aparte |
 | PUT /users/me/avatar | `{mediaId}` de tipo avatar propio; sustituye anterior |
 | DELETE /users/me/avatar | vuelve a iniciales |
 | POST /users/me/photos | `{mediaId}` de tipo profile propio, máximo 6 |
 | DELETE /users/me/photos/:mediaId | retirar foto propia |
 | POST /friendships | `{recipientId}`; crea pendiente o reenvía si permitido; no autoaceptar solicitudes cruzadas |
-| GET /friendships?status=received\|sent\|accepted | lista con perfil de contraparte y estado; recibidas primero las más antiguas |
+| GET /users | Explore: q?, interests? (CSV), page,limit; excluir usuario actual, amigos y solicitudes pendientes; ordenar por intereses comunes y _id de desempate. Cada usuario incluye commonInterests |
+| GET /users/:id | Perfil filtrado por relación, relationshipStatus y commonInterests. Incluye fotos adicionales si es el propietario o un amigo. Mural por ruta aparte |
+| GET /friendships?status=received\|sent\|accepted | Lista paginada con peer, friendship status y commonInterests. Recibidas primero las más antiguas |
 | PATCH /friendships/:id | `{action:'accept'\|'reject'\|'cancel'\|'remove'}`; verifica actor y transición; devuelve `{friendship,chat?}` |
 | GET /chats | chats propios ordenados por último mensaje; contraparte, lastMessage, unreadCount, canSend |
 | GET /chats/:id/messages | `before?` cursor opaco, `limit`; `{data,nextCursor}` orden descendente por fecha/id; incluye solo participantes |
@@ -73,7 +89,23 @@ Base `/api/v1`. JSON salvo subida de imágenes y lectura de archivo. JWT Bearer 
 | PATCH /posts/:id | `{text?,mediaId?}` solo autor |
 | DELETE /posts/:id | solo autor |
 
-DTO común de perfil: `_id,username,name,lastName,age,bio,interests,avatarMediaId,avatarColor`; detalle agrega fotos si amigo o dueño, `relationshipStatus` y `commonInterests`; privado agrega `email,birthDate`. Edad calculada, DOB exacta privada (decisión de privacidad). Mensaje: `_id,chatId,senderId,clientMessageId,type,text,mediaId,createdAt`. Friendship: `_id,requesterId,recipientId,status,updatedAt`; chat: `_id,peer,lastMessage,unreadCount,canSend`. Post: `_id,authorId,text,mediaId,createdAt,updatedAt`. En listas de amistad incluir `peer`. recipientId y canSend son campos calculados, no persistidos en MongoDB.
+DTO común de perfil: `_id,username,name,lastName,age,bio,interests,avatarMediaId,avatarColor`.
+
+DTO de detalle: agrega `photoIds` cuando el usuario consultado es el propietario o un amigo, `relationshipStatus` y `commonInterests`.
+
+`commonInterests` es un array calculado de intereses compartidos; no se almacena en MongoDB. El frontend utiliza su longitud para mostrar el número de intereses comunes y sus elementos para destacar los chips correspondientes.
+
+DTO privado: agrega `email,birthDate`. La edad se calcula a partir de birthDate. La fecha de nacimiento exacta no se expone a otros usuarios.
+
+Mensaje: `_id,chatId,senderId,clientMessageId,type,text,mediaId,createdAt`.
+
+Friendship: `_id,requesterId,recipientId,status,updatedAt`.
+
+Chat: `_id,peer,lastMessage,unreadCount,canSend`.
+
+Post: `_id,authorId,text,mediaId,createdAt,updatedAt`.
+
+En listas de amistad incluir `peer` y sus intereses comunes calculados. `recipientId`, `commonInterests` y `canSend` son datos calculados, no persistidos en MongoDB.
 
 ## Amistades y match
 Una fila/documento por par ordenado. Solo receptor acepta/rechaza, emisor cancela, cualquiera elimina amistad aceptada. Rechazada/cancelada/removida permite nueva solicitud explícita (sin crear duplicado); solicitud inversa pendiente devuelve CONFLICT y el cliente muestra Requests. Transiciones condicionales y creación idempotente de chat al aceptar en transacción. Al remover se conserva chat solo lectura; no se muestran fotos adicionales ni mural. No permitir mensajes de desconocidos. La interfaz de swipe y los botones llaman exactamente al mismo endpoint.

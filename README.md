@@ -32,8 +32,6 @@ Un monorepo, dos aplicaciones independientes. El backend es la única puerta de 
 - [Backend](backend/README.md)
 - [Diseño de base de datos](backend/docs/DESIGN.md)
 - [Frontend](frontend/README.md)
-- [Mockups interactivos](design/mockups.html)
-- [Diagrama de datos](design/database.svg)
 
-## Decisiones propuestas para validar
-Mayores de 18 (referencia visual, no exigencia docente); 2–10 intereses; máximo 6 fotos adicionales; mural solo entre amigos; chat solo entre amigos; no roles ni feed global. Al borrar cuenta, eliminación definitiva de sus relaciones, conversaciones y archivos asociados. Sin notificaciones push ni grupos en esta versión. Almacenamiento de imágenes privado compatible S3; proveedor por decidir. Socket.IO forzado a transporte WebSocket (no protocolo WebSocket crudo). Nombre provisional Friends.
+## Decisiones del proyecto
+Registro restringido a usuarios mayores de 18 años, validado en backend; selección de 2–10 intereses; máximo 6 fotos adicionales, excluyendo el avatar principal; mural visible solo para amigos y propietario; chat habilitado únicamente entre amigos. Todos los usuarios tienen los mismos permisos, sin roles ni feed global. Al eliminar una cuenta, se eliminan sus relaciones, conversaciones, mensajes y archivos asociados. Sin notificaciones push ni grupos en esta versión. Almacenamiento privado de imágenes compatible con S3; proveedor por decidir. Socket.IO utilizando transporte WebSocket. Nombre provisional Friends.
