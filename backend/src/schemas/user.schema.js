@@ -57,3 +57,22 @@ export const updateProfileSchema = z.strictObject({
     });
   }
 });
+
+const interestFilterSchema = z.string()
+  .max(250)
+  .transform(value => value.split(',').map(interest => interest.trim()))
+  .pipe(z.array(z.enum(INTERESTS)).min(1).max(INTERESTS.length))
+  .transform(interests => [...new Set(interests)]);
+
+export const exploreUsersSchema = z.strictObject({
+  q: z.string().trim().max(50).optional(),
+  interests: interestFilterSchema.optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const userProfileParamsSchema = z.strictObject({
+  id: z.string()
+    .regex(/^[a-fA-F0-9]{24}$/, 'Expected a MongoDB ObjectId')
+    .toLowerCase(),
+});
