@@ -26,3 +26,20 @@ export function readEnv(values = process.env) {
 
   return result.data;
 }
+
+const cloudinaryEnvSchema = z.object({
+  CLOUDINARY_CLOUD_NAME: z.string().trim().min(1),
+  CLOUDINARY_API_KEY: z.string().trim().min(1),
+  CLOUDINARY_API_SECRET: z.string().trim().min(1),
+});
+
+export function readCloudinaryEnv(values = process.env) {
+  const result = cloudinaryEnvSchema.safeParse(values);
+
+  if (!result.success) {
+    const fields = result.error.issues.map(issue => issue.path.join('.'));
+    throw new Error(`Missing or invalid Cloudinary settings: ${fields.join(', ')}`);
+  }
+
+  return result.data;
+}

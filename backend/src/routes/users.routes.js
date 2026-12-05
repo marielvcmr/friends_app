@@ -1,8 +1,17 @@
 import { Router } from 'express';
-import { explore, profile, updateMe } from '../controllers/users.controller.js';
+import {
+  deleteAvatar,
+  deletePhoto,
+  explore,
+  postPhoto,
+  profile,
+  putAvatar,
+  updateMe,
+} from '../controllers/users.controller.js';
 import { requireAuth } from '../middlewares/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middlewares/validate.js';
 import { exploreUsersSchema, userProfileParamsSchema, updateProfileSchema } from '../schemas/user.schema.js';
+import { attachMediaSchema, mediaParamsSchema } from '../schemas/media.schema.js';
 
 export const usersRouter = Router();
 
@@ -10,3 +19,12 @@ usersRouter.patch('/me', requireAuth, validateBody(updateProfileSchema), updateM
 
 usersRouter.get('/', requireAuth, validateQuery(exploreUsersSchema), explore);
 usersRouter.get('/:id', requireAuth, validateParams(userProfileParamsSchema), profile);
+usersRouter.put('/me/avatar', requireAuth, validateBody(attachMediaSchema), putAvatar);
+usersRouter.delete('/me/avatar', requireAuth, deleteAvatar);
+usersRouter.post('/me/photos', requireAuth, validateBody(attachMediaSchema), postPhoto);
+usersRouter.delete(
+  '/me/photos/:mediaId',
+  requireAuth,
+  validateParams(mediaParamsSchema),
+  deletePhoto,
+);
