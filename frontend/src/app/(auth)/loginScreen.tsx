@@ -48,7 +48,7 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       await login(identifier, password);
-      router.replace('/(tabs)/explore');
+      router.replace('/(tabs)/exploreScreen');
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === 'VALIDATION_ERROR' && error.details?.length) {

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { env } from '@/utils/env';
 import { getCachedAuthToken } from '@/utils/sessionStorage';
 
@@ -66,7 +67,10 @@ export async function apiRequest<T>(
   } = options;
 
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = `${env.apiBaseUrl}${normalizedPath}`;
+  const useWebProxy = Platform.OS === 'web' && typeof window !== 'undefined';
+  const url = useWebProxy
+    ? `/api/proxy${normalizedPath}`
+    : `${env.apiBaseUrl}${normalizedPath}`;
 
   const requestHeaders: Record<string, string> = {
     Accept: 'application/json',

@@ -1,21 +1,62 @@
 // -c interestCard
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing } from '@/styles/theme';
+
+export type InterestCardVariant = 'default' | 'common';
+export type InterestCardSize = 'md' | 'sm';
 
 export interface InterestCardProps {
   label: string;
-  selected: boolean;
+  selected?: boolean;
+  variant?: InterestCardVariant;
+  size?: InterestCardSize;
+  interactive?: boolean;
   disabled?: boolean;
-  onPress: () => void;
+  onPress?: () => void;
 }
 
 export function InterestCard({
   label,
-  selected,
+  selected = false,
+  variant = 'default',
+  size = 'md',
+  interactive = true,
   disabled = false,
   onPress,
 }: InterestCardProps) {
+  const isCommon = !selected && variant === 'common';
+
+  const chipStyle = [
+    styles.chip,
+    size === 'sm' ? styles.chipSm : styles.chipMd,
+    selected
+      ? styles.chipSelected
+      : isCommon
+        ? styles.chipCommon
+        : styles.chipUnselected,
+  ];
+
+  const textStyle = [
+    styles.label,
+    size === 'sm' && styles.labelSm,
+    selected
+      ? styles.labelSelected
+      : isCommon
+        ? styles.labelCommon
+        : styles.labelUnselected,
+  ];
+
+  if (!interactive || !onPress) {
+    return (
+      <View style={chipStyle}>
+        <Text style={textStyle} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <Pressable
       onPress={onPress}
@@ -24,18 +65,12 @@ export function InterestCard({
       accessibilityState={{ checked: selected, disabled }}
       accessibilityLabel={label}
       style={({ pressed }) => [
-        styles.chip,
-        selected ? styles.chipSelected : styles.chipUnselected,
+        ...chipStyle,
         pressed && !disabled && styles.chipPressed,
         disabled && !selected && styles.chipDisabled,
       ]}
     >
-      <Text
-        style={[
-          styles.label,
-          selected ? styles.labelSelected : styles.labelUnselected,
-        ]}
-      >
+      <Text style={textStyle} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -45,16 +80,27 @@ export function InterestCard({
 const styles = StyleSheet.create({
   chip: {
     borderRadius: radii.full,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
-    minHeight: 42,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
   },
+  chipMd: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
+    minHeight: 42,
+  },
+  chipSm: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    minHeight: 32,
+  },
   chipUnselected: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
+  },
+  chipCommon: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primaryLight,
   },
   chipSelected: {
     backgroundColor: colors.primary,
@@ -70,8 +116,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  labelSm: {
+    fontSize: 12,
+  },
   labelUnselected: {
     color: colors.textPrimary,
+  },
+  labelCommon: {
+    color: colors.primary,
   },
   labelSelected: {
     color: colors.white,

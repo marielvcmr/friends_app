@@ -250,7 +250,7 @@ export default function RegisterScreen() {
     setSubmitting(true);
     try {
       await register(payload);
-      router.replace('/(tabs)/explore');
+      router.replace('/(tabs)/exploreScreen');
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === 'CONFLICT') {

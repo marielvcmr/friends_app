@@ -28,3 +28,15 @@ export const INTERESTS_CATALOG: InterestOption[] = [
 export const MIN_INTERESTS = 2;
 export const MAX_INTERESTS = 10;
 export const MAX_BIO_LENGTH = 300;
+
+const INTEREST_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  INTERESTS_CATALOG.map((item) => [item.id, item.label])
+);
+
+export function getInterestLabel(interestId: string): string {
+  const key = interestId.toLowerCase();
+  if (INTEREST_LABEL_MAP[key]) {
+    return INTEREST_LABEL_MAP[key];
+  }
+  return interestId.charAt(0).toUpperCase() + interestId.slice(1);
+}

@@ -31,7 +31,7 @@ frontend/
         registerScreen.tsx    Pantalla de registro (pasos 1, 2 y 3 por estado)
       (tabs)/
         _layout.tsx           Layout de navegación por tabs inferiores
-        explore.tsx
+        exploreScreen.tsx
         requests.tsx
         chats.tsx
         friends.tsx

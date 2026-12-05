@@ -1,0 +1,63 @@
+import type { AvatarColorKey } from '@/styles/theme';
+import { apiRequest } from './client';
+
+export interface PublicUser {
+  _id: string;
+  username: string;
+  name: string;
+  lastName: string;
+  age: number;
+  bio: string;
+  interests: string[];
+  avatarMediaId: string | null;
+  avatarColor: AvatarColorKey;
+}
+
+export interface ExploreUser extends PublicUser {
+  commonInterests: string[];
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface ExploreUsersParams {
+  q?: string;
+  interests?: string[];
+  page?: number;
+  limit?: number;
+}
+
+export function getExploreUsersApi(
+  params: ExploreUsersParams = {}
+): Promise<PaginatedResponse<ExploreUser>> {
+  const searchParams = new URLSearchParams();
+
+  const trimmedQuery = params.q?.trim();
+  if (trimmedQuery) {
+    searchParams.set('q', trimmedQuery.slice(0, 50));
+  }
+
+  if (params.interests && params.interests.length > 0) {
+    searchParams.set('interests', params.interests.join(','));
+  }
+
+  if (params.page) {
+    searchParams.set('page', String(params.page));
+  }
+
+  if (params.limit) {
+    searchParams.set('limit', String(params.limit));
+  }
+
+  const query = searchParams.toString();
+  const path = query ? `/users?${query}` : '/users';
+
+  return apiRequest<PaginatedResponse<ExploreUser>>(path, {
+    method: 'GET',
+    auth: true,
+  });
+}

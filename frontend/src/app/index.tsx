@@ -24,7 +24,7 @@ export default function Index() {
 
   return (
     <Redirect
-      href={isAuthenticated ? '/(tabs)/explore' : '/(auth)/loginScreen'}
+      href={isAuthenticated ? '/(tabs)/exploreScreen' : '/(auth)/loginScreen'}
     />
   );
 }
