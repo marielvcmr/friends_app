@@ -1,6 +1,6 @@
 # Friends — Frontend
 
-Plan para React Native + Expo (Android). Interfaz en inglés, código mayormente JS/JSX.
+Plan para React Native + Expo (Android). Interfaz en inglés, código en TypeScript (TS/TSX).
 
 ## Stack
 
@@ -10,63 +10,62 @@ Expo SDK estable compatible con Expo Go / development build; React Native; Expo 
 
 ```mermaid
 flowchart LR
- R[Expo Router] --> P[Pages] --> C[Components]
- P --> H[Hooks / AuthContext]
- H --> A[api client + JWT] --> BE[REST]
- H --> S[Socket service] <--> WS[WebSocket]
+ R[Expo Router · src/app] --> C[src/components]
+ R --> H[src/hooks]
+ H --> A[src/api + JWT] --> BE[REST]
+ H --> S[Socket / Session] <--> WS[WebSocket]
  H --> ST[SecureStore]
 ```
 
-Rutas finas en app; pages coordinan estado y componentes; componentes presentacionales reciben props/callbacks. Solo api/client agrega JWT y traduce errores; socket service comparte sesión y se desconecta en logout/401. Hooks coordinan queries y eventos; no fetch directo en pantallas. No credenciales privadas en app.
+Las pantallas viven directamente como archivos `.tsx` dentro de `src/app/` usando **Expo Router**. Cada grupo de navegación (`(auth)` y `(tabs)`) tiene su propio `_layout.tsx`, además del `_layout.tsx` raíz en `src/app/`. Todo código que no sea una ruta (componentes, llamadas a API, hooks, utilidades y estilos globales) vive fuera de `src/app/`, organizado dentro de `src/`. Solo `src/api/` adjunta el JWT y traduce errores; no hacer `fetch` directo en pantallas. No credenciales privadas en la app.
 
 ```text
 frontend/
-  app/
-    _layout.jsx
-    index.jsx
-    (auth)/
-      _layout.jsx
-      login.jsx
-      register/credentials.jsx
-      register/about.jsx
-      register/photo.jsx
-    (private)/
-      _layout.jsx
-      (tabs)/
-        _layout.jsx
-        explore.jsx
-        requests.jsx
-        chats.jsx
-        friends.jsx
-        profile.jsx
-      users/[id].jsx
-      chats/[id].jsx
-      edit-profile.jsx
-      settings.jsx
   src/
-    pages/          LoginPage.jsx, RegisterCredentialsPage.jsx, RegisterAboutPage.jsx,
-                    RegisterPhotoPage.jsx, ExplorePage.jsx, RequestsPage.jsx,
-                    ChatsPage.jsx, ChatPage.jsx, FriendsPage.jsx, ProfilePage.jsx,
-                    UserProfilePage.jsx, EditProfilePage.jsx, SettingsPage.jsx
-    components/     (componentes listados abajo)
-    api/            client.js, auth.api.js, users.api.js, friendships.api.js,
-                    chats.api.js, media.api.js, posts.api.js
-    services/       session.js, socket.js
-    context/        AuthContext.jsx, RegistrationContext.jsx, SocialContext.jsx
-    hooks/          useAuth.js, useExplore.js, useRequests.js, useFriends.js,
-                    useChats.js, useMessages.js, useImagePicker.js, useProfile.js
-    models/         dto.js (JSDoc typedefs), enums.js
-    constants/      interests.js, limits.js, errorCodes.js, events.js
-    utils/          dates.js, initials.js, validation.js
-    theme/          colors.js, typography.js, spacing.js
-    config/         env.js
+    app/
+      _layout.tsx             Layout raíz (manejo de pantallas principales y grupos)
+      index.tsx               Punto de entrada / redirección según sesión
+      (auth)/
+        _layout.tsx           Layout del flujo de autenticación
+        loginScreen.tsx       Pantalla de inicio de sesión
+        registerScreen.tsx    Pantalla de registro (pasos 1, 2 y 3 por estado)
+      (tabs)/
+        _layout.tsx           Layout de navegación por tabs inferiores
+        explore.tsx
+        requests.tsx
+        chats.tsx
+        friends.tsx
+        profile.tsx
+      users/
+        [id].tsx
+      chats/
+        [id].tsx
+      edit-profile.tsx
+      settings.tsx
+    components/               Componentes reutilizables de UI
+    api/                      Cliente HTTP (JWT, manejo de errores) y endpoints por recurso
+    hooks/                    Custom hooks (auth, datos, sockets, formularios, image picker)
+    utils/                    Funciones auxiliares y lógica repetida (fechas, validaciones, iniciales)
+    styles/                   Estilos globales, paleta de colores, tipografía y espaciado
   assets/
   app.json
   eas.json
   .env.example
   package.json
+  AGENTS.md
   README.md
 ```
+
+### Propósito de cada carpeta en `src/`
+
+| Carpeta | Propósito |
+|---|---|
+| `src/app/` | Rutas y pantallas de Expo Router (`.tsx`). Incluye `_layout.tsx` raíz, `(auth)/` con su `_layout.tsx`, `(tabs)/` con su `_layout.tsx`, y pantallas sueltas o dinámicas (`users/[id].tsx`, `chats/[id].tsx`, `edit-profile.tsx`, `settings.tsx`). |
+| `src/components/` | Componentes presentacionales y reutilizables de UI que reciben datos y callbacks por props. |
+| `src/api/` | Cliente centralizado de red (adjunta JWT y normaliza errores) y funciones para llamadas a los endpoints del backend (`auth`, `users`, `friendships`, `chats`, `media`, `posts`). |
+| `src/hooks/` | Custom hooks para encapsular estado, lógica de pantallas, suscripciones de socket, sesión y llamadas a `src/api/`. |
+| `src/utils/` | Funciones puras, validaciones, formateo de fechas, iniciales y cualquier lógica auxiliar que se repita en varias partes de la app. |
+| `src/styles/` | Estilos globales compartidos y tokens de diseño (colores, tipografía, radios, espaciado). |
 
 ## Pantallas y flujo
 
@@ -215,7 +214,7 @@ Cinco tabs Explore / Requests / Chats / Friends / Profile. Modo claro inicialmen
 
 ## Setup previsto en VS Code
 
-Node LTS, pnpm, Git, VS Code (ESLint/Prettier), Expo Go en Android. Crear proyecto Expo al aprobar plan, con SDK compatible; usar JS/JSX aunque plantilla incluya TS. `pnpm install` y `npx expo start` desde frontend. Si dependencia requiere código nativo no incluido en Expo Go, usar development build.
+Node LTS, pnpm/npm, Git, VS Code (ESLint/Prettier), Expo Go en Android. Proyecto Expo en TypeScript (TS/TSX) con estructura bajo `src/`. `npm install` (o `pnpm install`) y `npx expo start` desde `frontend/`. Si una dependencia requiere código nativo no incluido en Expo Go, usar development build.
 
 `.env`:
 

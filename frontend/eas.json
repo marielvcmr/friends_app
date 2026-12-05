@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://YOUR_BACKEND_DOMAIN/api/v1",
+        "EXPO_PUBLIC_SOCKET_URL": "https://YOUR_BACKEND_DOMAIN"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://YOUR_BACKEND_DOMAIN/api/v1",
+        "EXPO_PUBLIC_SOCKET_URL": "https://YOUR_BACKEND_DOMAIN"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://YOUR_BACKEND_DOMAIN/api/v1",
+        "EXPO_PUBLIC_SOCKET_URL": "https://YOUR_BACKEND_DOMAIN"
+      }
+    }
+  }
+}
