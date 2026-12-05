@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Friends",
+    "slug": "friendsapp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/logos/friends_logo.png",
+    "scheme": "friends",
+    "userInterfaceStyle": "light",
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#5738F5",
+        "foregroundImage": "./assets/logos/friends_logo.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "server",
+      "favicon": "./assets/logos/friends_logo.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#5738F5",
+          "image": "./assets/logos/friends_logo.png",
+          "imageWidth": 140
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f360c8ac-bedb-46f0-bff4-9ec0ebf12c8c"
+      }
+    },
+    "owner": "marian2203s-team"
+  }
+}
