@@ -14,14 +14,15 @@ export async function history(request, response) {
 }
 
 export async function read(request, response) {
-  const { peerId, changed, marker } = await chats.markChatRead(
-    request.user.id,
-    request.validated.params.id,
-    request.validated.body.messageId,
+  const userId = request.user.id;
+  const { id: chatId } = request.validated.params;
+  const { messageId } = request.validated.body;
+  const { peerId, changed, marker } = await chats.withChatWrites(userId, chatId, () =>
+    chats.markChatRead(userId, chatId, messageId),
   );
 
   if (changed) {
-    const participants = [request.user.id, peerId];
+    const participants = [userId, peerId];
     notifyUsers(participants, 'chat:read', marker);
     notifyUsers(participants, 'chat:updated', { chatId: marker.chatId });
   }

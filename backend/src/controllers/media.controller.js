@@ -1,10 +1,16 @@
 import { pipeline } from 'node:stream/promises';
+import { withAccountWrites } from '../services/accountWrites.js';
+import { withChatWrites } from '../services/chats.service.js';
 import { readImage, stageImage } from '../services/media.service.js';
 
 
 export async function uploadMedia(request, response) {
   const { purpose, chatId } = request.validated.body;
-  const media = await stageImage(request.user.id, purpose, request.file, chatId);
+  const userId = request.user.id;
+  const upload = () => stageImage(userId, purpose, request.file, chatId);
+  const media = purpose === 'chat'
+    ? await withChatWrites(userId, chatId, upload)
+    : await withAccountWrites([userId], upload);
 
   response.status(201).json({ media });
 }

@@ -24,8 +24,11 @@ async function start() {
     return;
   }
 
-  const server = createServer(createApp());
-  attachSockets(server);
+  const server = createServer(createApp({
+    corsOrigins: env.CORS_ORIGINS,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
+  }));
+  attachSockets(server, env.CORS_ORIGINS);
 
   server.listen(env.PORT, env.HOST, () => {
     console.log(`Friends API listening on http://${env.HOST}:${env.PORT}/api/v1`);

@@ -11,3 +11,7 @@ export function userRoom(userId) {
 export function notifyUsers(userIds, event, payload) {
   socketServer?.to(userIds.map(userRoom)).emit(event, payload);
 }
+
+export function disconnectUser(userId) {
+  socketServer?.in(userRoom(userId)).disconnectSockets(true);
+}

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Server } from 'socket.io';
 import { User } from '../models/user.model.js';
 import { sendMessageSchema } from '../schemas/chat.schema.js';
-import { sendMessage } from '../services/chats.service.js';
+import { sendMessage, withChatWrites } from '../services/chats.service.js';
 import { AppError } from '../utils/appError.js';
 import { verifyAccessToken } from '../utils/tokens.js';
 import { notifyUsers, setSocketServer, userRoom } from './notifier.js';
@@ -12,8 +12,14 @@ async function hasActiveSession(socket) {
   return Boolean(await User.exists({ _id: socket.data.userId, deletingAt: null }));
 }
 
-export function attachSockets(server) {
-  const io = new Server(server, { transports: ['websocket'] });
+export function attachSockets(server, corsOrigins = []) {
+  const io = new Server(server, {
+    transports: ['websocket'],
+    allowRequest: (request, callback) => {
+      const origin = request.headers.origin;
+      callback(null, origin === undefined || corsOrigins.includes(origin));
+    },
+  });
   setSocketServer(io);
 
   io.use(async (socket, next) => {
@@ -39,6 +45,34 @@ export function attachSockets(server) {
     }
   });
 
+  const sends = new Map();
+
+  const sweepTimer = setInterval(() => {
+    const now = Date.now();
+
+    for (const [userId, window] of sends) {
+      if (window.endsAt <= now) sends.delete(userId);
+    }
+  }, 60_000);
+
+  sweepTimer.unref();
+  server.once('close', () => clearInterval(sweepTimer));
+
+  function allowSend(userId) {
+    const now = Date.now();
+    let window = sends.get(userId);
+
+    if (!window || window.endsAt <= now) {
+      window = { count: 0, endsAt: now + 60_000 };
+      sends.set(userId, window);
+    }
+
+    if (window.count >= 30) return false;
+
+    window.count += 1;
+    return true;
+  }
+
   io.on('connection', socket => {
     const userId = socket.data.userId;
     socket.join(userRoom(userId));
@@ -49,18 +83,21 @@ export function attachSockets(server) {
       Math.min(expiryDelay, 2_147_483_647),
     );
 
-    const accountTimer = setInterval(async () => {
+    const checkAccount = async () => {
       try {
         if (!(await hasActiveSession(socket))) socket.disconnect(true);
       } catch {
         socket.disconnect(true);
       }
-    }, 30_000);
+    };
+    const accountTimer = setInterval(checkAccount, 30_000);
 
     socket.once('disconnect', () => {
       clearTimeout(expiryTimer);
       clearInterval(accountTimer);
     });
+
+    void checkAccount();
 
     socket.on('message:send', async (payload, ack) => {
       if (typeof ack !== 'function') return;
@@ -72,6 +109,14 @@ export function attachSockets(server) {
           return;
         }
 
+        if (!allowSend(userId)) {
+          ack({
+            ok: false,
+            error: { code: 'RATE_LIMITED', message: 'Too many messages. Try again later.' },
+          });
+          return;
+        }
+
         const parsed = sendMessageSchema.safeParse(payload);
 
         if (!parsed.success) {
@@ -79,14 +124,20 @@ export function attachSockets(server) {
           return;
         }
 
-        const { message, peerId, created } = await sendMessage(userId, parsed.data);
+        await withChatWrites(userId, parsed.data.chatId, async () => {
+          if (!socket.connected || Date.now() >= socket.data.expiresAt) {
+            throw new AppError(401, 'UNAUTHORIZED', 'Session expired');
+          }
 
-        if (created) {
-          notifyUsers([userId, peerId], 'message:new', message);
-          notifyUsers([userId, peerId], 'chat:updated', { chatId: message.chatId });
-        }
+          const { message, peerId, created } = await sendMessage(userId, parsed.data);
 
-        ack({ ok: true, message });
+          if (created) {
+            notifyUsers([userId, peerId], 'message:new', message);
+            notifyUsers([userId, peerId], 'chat:updated', { chatId: message.chatId });
+          }
+
+          ack({ ok: true, message });
+        });
       } catch (error) {
         ack({
           ok: false,

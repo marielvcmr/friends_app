@@ -5,6 +5,7 @@ import { Message } from '../models/message.model.js';
 import { User } from '../models/user.model.js';
 import { AppError } from '../utils/appError.js';
 import { publicUser } from '../utils/serializers.js';
+import { withAccountWrites } from './accountWrites.js';
 import { claimStagedMedia } from './profileMedia.service.js';
 
 function messageDto(message) {
@@ -43,6 +44,11 @@ export async function loadChat(viewerId, chatId, session = null) {
     readField: viewerId === userA ? 'readA' : 'readB',
     canSend: friendship.status === 'accepted',
   };
+}
+
+export async function withChatWrites(viewerId, chatId, work) {
+  const { peerId } = await loadChat(viewerId, chatId);
+  return withAccountWrites([viewerId, peerId], work);
 }
 
 function afterMarker(marker) {
