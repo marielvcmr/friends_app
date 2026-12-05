@@ -4,6 +4,7 @@ import { usersRouter } from './routes/users.routes.js';
 import { AppError } from './utils/appError.js';
 import { friendshipsRouter } from './routes/friendships.routes.js';
 import { mediaRouter } from './routes/media.routes.js';
+import { postsRouter } from './routes/posts.routes.js';
 
 export function createApp() {
   const app = express();
@@ -19,6 +20,7 @@ export function createApp() {
   api.use('/users', usersRouter);
   api.use('/friendships', friendshipsRouter);
   api.use('/media', mediaRouter);
+  api.use('/posts', postsRouter);
 
   app.use('/api/v1', api);
 

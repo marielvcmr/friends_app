@@ -7,6 +7,8 @@ import { Media } from '../models/media.model.js';
 import { User } from '../models/user.model.js';
 import { AppError } from '../utils/appError.js';
 import { pairKey } from '../utils/pairKey.js';
+import { Post } from '../models/post.model.js';
+import { canReadWall } from './posts.service.js';
 
 export async function stageImage(ownerId, purpose, file) {
   if (!file?.buffer?.length) {
@@ -57,6 +59,15 @@ async function canReadAttachedImage(media, viewerId) {
 
   if (media.purpose === 'avatar') {
     return owner.avatarMediaId?.equals(media._id) === true;
+  }
+
+
+    if (media.purpose === 'post') {
+    const post = await Post.exists({ mediaId: media._id, authorId: media.ownerId });
+
+    if (!post) return false;
+
+    return canReadWall(viewerId, media.ownerId.toString());
   }
 
   if (media.purpose !== 'profile') return false;

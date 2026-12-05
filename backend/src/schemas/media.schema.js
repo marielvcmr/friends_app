@@ -5,7 +5,7 @@ const mediaId = z.string()
   .toLowerCase();
 
 export const uploadMediaSchema = z.strictObject({
-  purpose: z.enum(['avatar', 'profile']),
+  purpose: z.enum(['avatar', 'profile', 'post']),
 });
 
 export const attachMediaSchema = z.strictObject({ mediaId });

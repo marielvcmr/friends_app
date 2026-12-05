@@ -15,7 +15,7 @@ async function findOwner(ownerId, session) {
   return owner;
 }
 
-async function claimStagedMedia(ownerId, mediaId, purpose, session) {
+export async function claimStagedMedia(ownerId, mediaId, purpose, session) {
   const result = await Media.updateOne(
     {
       _id: mediaId,
@@ -33,7 +33,7 @@ async function claimStagedMedia(ownerId, mediaId, purpose, session) {
   }
 }
 
-function markDeleting(ownerId, mediaId, session) {
+export function markDeleting(ownerId, mediaId, session) {
   return Media.updateOne(
     { _id: mediaId, ownerId, status: 'attached' },
     { $set: { status: 'deleting' } },
