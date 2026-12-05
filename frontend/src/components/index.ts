@@ -1,4 +1,12 @@
+export {
+  AuthenticatedImage,
+  type AuthenticatedImageProps,
+} from './AuthenticatedImage';
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
+export {
+  FriendsUserCard,
+  type FriendsUserCardProps,
+} from './FriendsUserCard';
 export {
   HeaderDescription,
   type HeaderDescriptionProps,
@@ -20,6 +28,21 @@ export {
 export { LoginInput, type LoginInputProps } from './LoginInput';
 export { Message, type MessageProps } from './Message';
 export { MessageInput, type MessageInputProps } from './MessageInput';
+export { MomentsCard, type MomentsCardProps } from './MomentsCard';
+export {
+  NotesCard,
+  type NotesCardProps,
+  type PostAuthor,
+} from './NotesCard';
+export {
+  ProfilePostsSection,
+  type ProfilePostsSectionProps,
+} from './ProfilePostsSection';
+export {
+  ProfilePostsTabBar,
+  type ProfilePostsTab,
+  type ProfilePostsTabBarProps,
+} from './ProfilePostsTabBar';
 export {
   ReceivedRequestCard,
   type ReceivedRequestCardProps,
@@ -40,6 +63,10 @@ export {
 export { SignUpInput1, type SignUpInput1Props } from './SignUpInput1';
 export { SignUpInput2, type SignUpInput2Props } from './SignUpInput2';
 export { TabIcon, type TabIconProps } from './TabIcon';
+export {
+  TimelinePostCard,
+  type TimelinePostCardProps,
+} from './TimelinePostCard';
 export { UserCard, type UserCardProps } from './UserCard';
 export { UserChatCard, type UserChatCardProps } from './UserChatCard';
 export { UserIcon, type UserIconProps } from './UserIcon';

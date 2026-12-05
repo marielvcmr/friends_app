@@ -46,11 +46,10 @@ export default function RequestsScreen() {
   } = useRequests();
 
   const handleOpenProfile = (item: FriendshipItem) => {
-    // TODO: Navigate to `/users/${item.peer._id}` once the user profile screen is implemented.
-    Alert.alert(
-      `${item.peer.name} ${item.peer.lastName}`,
-      `Profile screen for @${item.peer.username} will open here once it is implemented.`
-    );
+    router.push({
+      pathname: '/users/[id]',
+      params: { id: item.peer._id },
+    });
   };
 
   const handleOpenMatchChat = () => {

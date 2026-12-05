@@ -1,6 +1,8 @@
 // -c headerDescription
 import React, { type ReactNode } from 'react';
 import {
+  Image,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -8,10 +10,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { colors, radii, spacing } from '@/styles/theme';
+import { ICONS } from '@/utils/icons';
 
 export interface HeaderDescriptionProps {
   title: string;
   description?: string;
+  onBack?: () => void;
+  backAccessibilityLabel?: string;
   rightAccessory?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }
@@ -19,6 +24,8 @@ export interface HeaderDescriptionProps {
 export function HeaderDescription({
   title,
   description,
+  onBack,
+  backAccessibilityLabel = 'Go back',
   rightAccessory,
   style,
 }: HeaderDescriptionProps) {
@@ -26,10 +33,33 @@ export function HeaderDescription({
     <View style={[styles.card, style]}>
       <View style={styles.warmTint} pointerEvents="none" />
       <View style={styles.contentRow}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={backAccessibilityLabel}
+            style={({ pressed }) => [
+              styles.backButton,
+              pressed && styles.backButtonPressed,
+            ]}
+          >
+            <Image
+              source={ICONS.arrowLeft}
+              style={styles.backIcon}
+              resizeMode="contain"
+            />
+          </Pressable>
+        ) : null}
+
         <View style={styles.textColumn}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
           {description ? (
-            <Text style={styles.description}>{description}</Text>
+            <Text style={styles.description} numberOfLines={2}>
+              {description}
+            </Text>
           ) : null}
         </View>
         {rightAccessory ? (
@@ -71,6 +101,24 @@ const styles = StyleSheet.create({
   },
   textColumn: {
     flex: 1,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderWidth: 1,
+    borderColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backButtonPressed: {
+    opacity: 0.75,
+  },
+  backIcon: {
+    width: 18,
+    height: 18,
+    tintColor: colors.textPrimary,
   },
   title: {
     fontSize: 27,

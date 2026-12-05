@@ -1,13 +1,13 @@
 import React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExploreUser } from '@/api';
 import {
@@ -44,11 +44,10 @@ export default function ExploreScreen() {
     searchQuery.trim().length > 0 || selectedInterests.length > 0;
 
   const handleOpenUser = (selectedUser: ExploreUser) => {
-    // TODO: Navigate to `/users/${selectedUser._id}` once the user profile screen is ready.
-    Alert.alert(
-      `${selectedUser.name} ${selectedUser.lastName}`,
-      `Profile screen for @${selectedUser.username} will open here once it is implemented.`
-    );
+    router.push({
+      pathname: '/users/[id]',
+      params: { id: selectedUser._id },
+    });
   };
 
   const renderEmptyState = () => {

@@ -13,8 +13,26 @@ export interface PublicUser {
   avatarColor: AvatarColorKey;
 }
 
+export type RelationshipStatus =
+  | 'self'
+  | 'accepted'
+  | 'pending_sent'
+  | 'pending_received'
+  | 'none';
+
 export interface ExploreUser extends PublicUser {
   commonInterests: string[];
+}
+
+export interface UserProfileDetail extends PublicUser {
+  relationshipStatus: RelationshipStatus;
+  commonInterests: string[];
+  photoIds?: string[];
+  friendshipId?: string;
+}
+
+export interface UserProfileResponse {
+  user: UserProfileDetail;
 }
 
 export interface PaginatedResponse<T> {
@@ -57,6 +75,15 @@ export function getExploreUsersApi(
   const path = query ? `/users?${query}` : '/users';
 
   return apiRequest<PaginatedResponse<ExploreUser>>(path, {
+    method: 'GET',
+    auth: true,
+  });
+}
+
+export function getUserProfileApi(
+  userId: string
+): Promise<UserProfileResponse> {
+  return apiRequest<UserProfileResponse>(`/users/${userId}`, {
     method: 'GET',
     auth: true,
   });

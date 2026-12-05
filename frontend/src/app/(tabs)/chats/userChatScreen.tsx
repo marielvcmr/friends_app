@@ -125,10 +125,10 @@ export default function UserChatScreen(props: UserChatScreenProps) {
 
   const handleOpenPeerProfile = () => {
     if (!activeUserInChat) return;
-    Alert.alert(
-      `${activeUserInChat.name} ${activeUserInChat.lastName}`,
-      `Profile screen for @${activeUserInChat.username} will open here once implemented.`
-    );
+    router.push({
+      pathname: '/users/[id]',
+      params: { id: activeUserInChat._id },
+    });
   };
 
   if (!activeUserInChat) {
