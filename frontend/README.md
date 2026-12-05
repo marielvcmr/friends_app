@@ -33,7 +33,10 @@ frontend/
         _layout.tsx           Layout de navegación por tabs inferiores
         exploreScreen.tsx
         requests.tsx
-        chats.tsx
+        chats/
+          _layout.tsx         Stack interno de chats (lista <-> conversación)
+          index.tsx           Pantalla lista de chats (ChatsScreen)
+          userChatScreen.tsx
         friends.tsx
         profile.tsx
       users/

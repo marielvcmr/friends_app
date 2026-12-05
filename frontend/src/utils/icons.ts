@@ -21,6 +21,7 @@ export const ICONS = {
   users: require('@/assets/icons/users.png') as ImageSourcePropType,
   chevronDown: require('@/assets/icons/chevron-down.png') as ImageSourcePropType,
   filter: require('@/assets/icons/filter.png') as ImageSourcePropType,
+  send: require('@/assets/icons/send.png') as ImageSourcePropType,
 } as const;
 
 export type IconName = keyof typeof ICONS;

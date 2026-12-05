@@ -8,6 +8,17 @@ export {
   type RegisterPayload,
 } from './auth.api';
 export {
+  getChatMessagesApi,
+  listChatsApi,
+  markChatReadApi,
+  type ChatMessage,
+  type ChatMessagesResponse,
+  type ChatParticipant,
+  type ChatSummary,
+  type MessageDeliveryStatus,
+  type MessageType,
+} from './chats.api';
+export {
   API_BASE_URL,
   ApiError,
   apiRequest,

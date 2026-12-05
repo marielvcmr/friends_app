@@ -18,6 +18,8 @@ export {
   type InterestsSectionGridProps,
 } from './InterestsSectionGrid';
 export { LoginInput, type LoginInputProps } from './LoginInput';
+export { Message, type MessageProps } from './Message';
+export { MessageInput, type MessageInputProps } from './MessageInput';
 export {
   ReceivedRequestCard,
   type ReceivedRequestCardProps,
@@ -37,5 +39,7 @@ export {
 } from './SentRequestCard';
 export { SignUpInput1, type SignUpInput1Props } from './SignUpInput1';
 export { SignUpInput2, type SignUpInput2Props } from './SignUpInput2';
+export { TabIcon, type TabIconProps } from './TabIcon';
 export { UserCard, type UserCardProps } from './UserCard';
+export { UserChatCard, type UserChatCardProps } from './UserChatCard';
 export { UserIcon, type UserIconProps } from './UserIcon';
