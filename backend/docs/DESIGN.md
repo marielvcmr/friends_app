@@ -16,7 +16,7 @@ MongoDB Atlas + Mongoose. Seis colecciones; referencias ObjectId, timestamps `cr
 | interests | string[] catálogo fijo, 2–10 distintos |
 | avatarColor | enum purple, red, teal, blue, orange, slate, magenta |
 | avatarMediaId | ObjectId media nullable |
-| photoIds | ObjectId[] media, máximo 6 fotos adicionales, sin duplicados. No incluye avatarMediaId |
+| photoIds | ObjectId[] media. Campo de compatibilidad para la galería del backend, con hasta 6 fotos adicionales sin duplicados, aparte del avatar |
 | deletingAt | Date nullable, default null, campo interno no expuesto en DTO |
 
 La fecha se almacena como YYYY-MM-DD. La interfaz puede mostrarla en formato MM/DD/YYYY. La edad mínima de 18 años se valida tanto en el registro como al editar la fecha de nacimiento.
@@ -91,7 +91,7 @@ readA corresponde a userA y readB corresponde a userB de dicha relación. La lis
 | ownerId | ObjectId users |
 | purpose | avatar, profile, chat, post |
 | chatId | ObjectId chats, requerido si purpose es chat; null en otros casos |
-| storageKey | string unique (objeto privado) |
+| storageKey | string único. `public_id` del recurso con entrega autenticada en Cloudinary |
 | mimeType | image/jpeg, image/png, image/webp |
 | size | Integer, tamaño del archivo en bytes. Máximo 5 MiB (5242880 bytes) |
 | status | staged, attached, deleting |
@@ -101,12 +101,12 @@ readA corresponde a userA y readB corresponde a userB de dicha relación. La lis
 - `(status, createdAt)`.
 - Unique `storageKey`.
 
-No guardar bytes de imágenes en MongoDB. Almacenar únicamente metadatos y referencias al archivo.
+MongoDB guarda los metadatos y la referencia al archivo. Cloudinary guarda los bytes. El backend verifica los permisos y descarga la imagen con una URL firmada temporal antes de servirla al cliente.
 
 Cada imagen debe pertenecer al usuario que la subió y estar asociada a un único recurso según su purpose:
 
 - avatar: users.avatarMediaId.
-- profile: users.photoIds.
+- profile: users.photoIds, por compatibilidad con la galería del backend. La interfaz muestra imágenes de perfil mediante el avatar y las publicaciones del muro.
 - chat: messages.mediaId.
 - post: posts.mediaId.
 
@@ -210,23 +210,3 @@ Ejecutar la eliminación de forma transaccional e idempotente, con un script de 
 
 Para la implementación académica, limitar a una instancia del backend, serializar operaciones por usuario/par en services y mantener las restricciones de la base de datos.
 
-## Casos de prueba
-
-- Registro sin imagen, usuarios duplicados y validación de edad.
-- Permisos entre desconocidos y amigos.
-- Solicitudes cruzadas simultáneas.
-- Aceptar dos veces no duplica el chat.
-- Cancelar una solicitud pendiente.
-- Eliminar una amistad impide enviar nuevos mensajes.
-- Rematch recupera el chat existente.
-- Reintentar el envío no duplica mensajes.
-- Paginación de mensajes sin saltos ni duplicados.
-- Imagen perteneciente a otro usuario rechazada.
-- Publicaciones de texto, imagen o ambos.
-- Publicaciones vacías rechazadas.
-- Imágenes con purpose incorrecto rechazadas.
-- Reutilización de imágenes ya asociadas rechazada.
-- Sustituir o eliminar una imagen de una publicación marca la anterior como deleting.
-- Usuarios no amigos no pueden acceder al mural ni a sus imágenes.
-- Cuenta eliminada invalida JWT y socket.
-- No quedan referencias activas ni archivos accesibles de cuentas eliminadas.
