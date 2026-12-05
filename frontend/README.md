@@ -82,8 +82,8 @@ frontend/
 | chats | Lista de conversaciones, búsqueda, último mensaje, fecha relativa y unread badges. Mantener el historial en modo solo lectura si se elimina la amistad |
 | chats/[id] | Mensajes de texto e imágenes, timestamps, composer, selección de imágenes, retry, visor ampliado y modo solo lectura cuando los usuarios dejan de ser amigos |
 | friends | Lista de amigos, búsqueda, acceso al chat y perfil, menú de opciones y Remove friend con confirmación |
-| profile | Perfil propio, datos personales, avatar, hasta seis fotos adicionales, mural propio con publicaciones de texto e imágenes, edición y acceso a settings |
-| users/[id] | Perfil ajeno. Mostrar Add friend, Pending, Accept/Reject o Chat/Remove friend según el estado de la relación. Fotos adicionales y mural visibles solo para amigos |
+| profile | Perfil propio, datos personales, avatar, muro con publicaciones de texto e imágenes, edición y acceso a settings |
+| users/[id] | Perfil ajeno. Mostrar Add friend, Pending, Accept/Reject o Chat/Remove friend según el estado de la relación. Muro visible solo para amigos |
 | edit-profile | Editar first name, last name, username, email, birth date, bio, intereses, avatar, contraseña y color |
 | settings | Log out y eliminación de cuenta con confirmación y contraseña actual |
 
@@ -97,7 +97,6 @@ frontend/
 - Bio: máximo 300 caracteres.
 - Interests: mínimo 2 y máximo 10 intereses distintos.
 - Avatar colors: purple, red, teal, blue, orange, slate y magenta.
-- Profile photos: máximo 6 fotos adicionales. El avatar principal no cuenta dentro de este límite.
 - Images: aceptar JPEG, PNG y WebP, con tamaño máximo de 5 MiB.
 - Wall posts: texto de 1–500 caracteres, una imagen como máximo o ambos. No permitir publicaciones vacías.
 - Chat messages: texto de 1–500 caracteres o una imagen por mensaje. Sin captions para imágenes.
@@ -120,7 +119,7 @@ La interfaz debe representar los estados de la relación de forma consistente en
 Solo el receptor puede aceptar o rechazar una solicitud. Solo el emisor puede cancelar una solicitud enviada. Cualquiera de los dos usuarios puede eliminar una amistad aceptada.
 
 Al eliminar una amistad:
-- El perfil deja de mostrar las fotos adicionales y el mural del otro usuario.
+- El perfil deja de mostrar el muro del otro usuario y sus imágenes.
 - El chat y su historial se conservan.
 - El composer queda deshabilitado y no se pueden enviar nuevos mensajes.
 - Si posteriormente vuelven a ser amigos, se reactiva el chat existente.
@@ -184,8 +183,7 @@ Al confirmar, llamar a `DELETE /users/me` con `currentPassword`. Si tiene éxito
 | SegmentedControl | options, value, onChange |
 | FriendRow / ChatRow | peer, subtitle, unread, onPress, onAction |
 | ProfileHeader | user, relationship, action |
-| PhotoGrid | photos, editable, onAdd, onRemove, onOpen |
-| PhotoViewer | photo, onClose; visor de imagen ampliada |
+| PhotoViewer | photo, onClose; visor de imágenes de publicaciones y mensajes |
 | WallPost / WallComposer | post, onEdit, onDelete; text, media, onSubmit |
 | MessageBubble | message, isMine, status, onRetry, onOpenImage |
 | MessageComposer | text, onChange, onSend, onPickImage, disabled |
@@ -211,7 +209,7 @@ Cuatro tabs Explore / Requests / Chats / Profile (la gestión de amigos —busca
 2. Auth y registro; validación local/servidor, sesión SecureStore, cámara/galería y edición.
 3. Explore/Requests/Friends y perfiles/mural; refresh tras mutations y eventos; estados loading, empty, error.
 4. Chats: REST historial paginado, invertir orden para mostrar cronológico; Socket.IO auth; listeners una vez, cleanup; ack y dedupe; retry mismo UUID. Al reconectar/foreground recargar listado y páginas necesarias para recuperar faltantes; marcar lectura al mostrar mensajes.
-5. Media: picker con permisos, multipart, enviar mediaId; cargar imágenes con Authorization, limpiar caché privada al logout, no persistir token en URL; estado de subida y retry. Unfriend bloquea composer sin borrar historial.
+5. Media: enviar el archivo por multipart a `POST /media` con `purpose=avatar`, `post` o `chat`. Para `chat`, incluir `chatId`. Usar el `mediaId` devuelto para adjuntar la imagen. Cargarla mediante `GET /media/:id` con el token Bearer en el encabezado `Authorization`. El backend gestiona Cloudinary. Limpiar la caché privada al cerrar sesión y gestionar el estado de subida y los reintentos. Unfriend bloquea el composer y conserva el historial.
 6. Probar dos cuentas, teclado Android, swipe, rechazo, match, imágenes, publicaciones con texto e imagen, reinicio, reconexión y borrado. Generar APK.
 
 ## Setup previsto en VS Code
