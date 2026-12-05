@@ -33,3 +33,8 @@ Un monorepo, dos aplicaciones independientes. El backend es la única puerta de 
 * Todos los usuarios tienen los mismos permisos, sin roles ni feed global. Al eliminar una cuenta, se eliminan sus relaciones, conversaciones, mensajes y archivos asociados.
 * Cloudinary almacena las imágenes como recursos autenticados y el backend controla el acceso. 
 * Socket.IO utiliza transporte WebSocket.
+
+Proyecto realizado por:
+* Marielv Mavarez
+* Mariangeles Mavarez
+Para la materia Programacion de Dispositivos Moviles
