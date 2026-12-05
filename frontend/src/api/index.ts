@@ -15,10 +15,17 @@ export {
   type ApiRequestOptions,
 } from './client';
 export {
+  listFriendshipsApi,
   sendFriendRequestApi,
+  updateFriendshipApi,
+  type FriendshipAction,
   type FriendshipDto,
+  type FriendshipItem,
+  type FriendshipListFilter,
   type FriendshipStatus,
+  type ListFriendshipsParams,
   type SendFriendRequestResponse,
+  type UpdateFriendshipResponse,
 } from './friendships.api';
 export {
   getExploreUsersApi,

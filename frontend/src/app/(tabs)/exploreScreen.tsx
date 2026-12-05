@@ -13,7 +13,7 @@ import type { ExploreUser } from '@/api';
 import {
   Button,
   HeaderDescription,
-  InterestsFilterSelector,
+  InterestSelector,
   SearchBar,
   UserCard,
 } from '@/components';
@@ -129,7 +129,7 @@ export default function ExploreScreen() {
               placeholder="Search by name or username"
             />
 
-            <InterestsFilterSelector
+            <InterestSelector
               selectedInterests={selectedInterests}
               onToggleInterest={toggleInterest}
               onClearAll={clearInterests}

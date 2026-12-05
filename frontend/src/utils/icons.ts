@@ -19,6 +19,8 @@ export const ICONS = {
   userPlus: require('@/assets/icons/user-plus.png') as ImageSourcePropType,
   chat: require('@/assets/icons/chat.png') as ImageSourcePropType,
   users: require('@/assets/icons/users.png') as ImageSourcePropType,
+  chevronDown: require('@/assets/icons/chevron-down.png') as ImageSourcePropType,
+  filter: require('@/assets/icons/filter.png') as ImageSourcePropType,
 } as const;
 
 export type IconName = keyof typeof ICONS;
