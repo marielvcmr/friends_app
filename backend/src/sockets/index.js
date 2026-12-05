@@ -1,0 +1,100 @@
+import mongoose from 'mongoose';
+import { Server } from 'socket.io';
+import { User } from '../models/user.model.js';
+import { sendMessageSchema } from '../schemas/chat.schema.js';
+import { sendMessage } from '../services/chats.service.js';
+import { AppError } from '../utils/appError.js';
+import { verifyAccessToken } from '../utils/tokens.js';
+import { notifyUsers, setSocketServer, userRoom } from './notifier.js';
+
+async function hasActiveSession(socket) {
+  if (Date.now() >= socket.data.expiresAt) return false;
+  return Boolean(await User.exists({ _id: socket.data.userId, deletingAt: null }));
+}
+
+export function attachSockets(server) {
+  const io = new Server(server, { transports: ['websocket'] });
+  setSocketServer(io);
+
+  io.use(async (socket, next) => {
+    try {
+      const claims = verifyAccessToken(socket.handshake.auth.token);
+
+      if (typeof claims?.sub !== 'string' ||
+          !mongoose.isObjectIdOrHexString(claims.sub) ||
+          !Number.isFinite(claims.exp)) {
+        return next(new Error('Unauthorized'));
+      }
+
+      socket.data.userId = claims.sub;
+      socket.data.expiresAt = claims.exp * 1000;
+
+      if (!(await hasActiveSession(socket))) {
+        return next(new Error('Unauthorized'));
+      }
+
+      next();
+    } catch {
+      next(new Error('Unauthorized'));
+    }
+  });
+
+  io.on('connection', socket => {
+    const userId = socket.data.userId;
+    socket.join(userRoom(userId));
+
+    const expiryDelay = Math.max(0, socket.data.expiresAt - Date.now());
+    const expiryTimer = setTimeout(
+      () => socket.disconnect(true),
+      Math.min(expiryDelay, 2_147_483_647),
+    );
+
+    const accountTimer = setInterval(async () => {
+      try {
+        if (!(await hasActiveSession(socket))) socket.disconnect(true);
+      } catch {
+        socket.disconnect(true);
+      }
+    }, 30_000);
+
+    socket.once('disconnect', () => {
+      clearTimeout(expiryTimer);
+      clearInterval(accountTimer);
+    });
+
+    socket.on('message:send', async (payload, ack) => {
+      if (typeof ack !== 'function') return;
+
+      try {
+        if (!(await hasActiveSession(socket))) {
+          ack({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Session expired' } });
+          socket.disconnect(true);
+          return;
+        }
+
+        const parsed = sendMessageSchema.safeParse(payload);
+
+        if (!parsed.success) {
+          ack({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid message' } });
+          return;
+        }
+
+        const { message, peerId, created } = await sendMessage(userId, parsed.data);
+
+        if (created) {
+          notifyUsers([userId, peerId], 'message:new', message);
+          notifyUsers([userId, peerId], 'chat:updated', { chatId: message.chatId });
+        }
+
+        ack({ ok: true, message });
+      } catch (error) {
+        ack({
+          ok: false,
+          error: error instanceof AppError
+            ? { code: error.code, message: error.message }
+            : { code: 'INTERNAL_ERROR', message: 'Could not save the message' },
+        });
+      }
+    });
+  });
+}

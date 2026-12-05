@@ -1,9 +1,10 @@
 import { pipeline } from 'node:stream/promises';
 import { readImage, stageImage } from '../services/media.service.js';
 
+
 export async function uploadMedia(request, response) {
-  const { purpose } = request.validated.body;
-  const media = await stageImage(request.user.id, purpose, request.file);
+  const { purpose, chatId } = request.validated.body;
+  const media = await stageImage(request.user.id, purpose, request.file, chatId);
 
   response.status(201).json({ media });
 }

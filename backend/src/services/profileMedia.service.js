@@ -15,12 +15,13 @@ async function findOwner(ownerId, session) {
   return owner;
 }
 
-export async function claimStagedMedia(ownerId, mediaId, purpose, session) {
+export async function claimStagedMedia(ownerId, mediaId, purpose, session, chatId = null) {
   const result = await Media.updateOne(
     {
       _id: mediaId,
       ownerId,
       purpose,
+      chatId,
       status: 'staged',
       createdAt: { $gt: new Date(Date.now() - STAGED_MEDIA_TTL_MS) },
     },

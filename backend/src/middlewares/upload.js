@@ -4,7 +4,7 @@ import { AppError } from '../utils/appError.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_IMAGE_BYTES + 1, files: 1, fields: 1, fieldSize: 128 },
+  limits: { fileSize: MAX_IMAGE_BYTES + 1, files: 1, fields: 2, fieldSize: 128 },
 }).single('file');
 
 export function uploadImage(request, response, next) {

@@ -9,8 +9,18 @@ import { AppError } from '../utils/appError.js';
 import { pairKey } from '../utils/pairKey.js';
 import { Post } from '../models/post.model.js';
 import { canReadWall } from './posts.service.js';
+import { Message } from '../models/message.model.js';
+import { loadChat } from './chats.service.js';
 
-export async function stageImage(ownerId, purpose, file) {
+export async function stageImage(ownerId, purpose, file, chatId = null) {
+  if (purpose === 'chat') {
+    const { canSend } = await loadChat(ownerId, chatId);
+
+    if (!canSend) {
+      throw new AppError(403, 'FORBIDDEN', 'This chat is read-only');
+    }
+  }
+
   if (!file?.buffer?.length) {
     throw new AppError(400, 'BAD_REQUEST', 'An image file is required');
   }
@@ -32,6 +42,7 @@ export async function stageImage(ownerId, purpose, file) {
   const media = await Media.create({
     ownerId,
     purpose,
+    chatId,
     storageKey,
     mimeType: detected.mime,
     size: file.buffer.length,
@@ -50,6 +61,25 @@ export async function stageImage(ownerId, purpose, file) {
 }
 
 async function canReadAttachedImage(media, viewerId) {
+  if (media.purpose === 'chat') {
+    const message = await Message.exists({
+      chatId: media.chatId,
+      senderId: media.ownerId,
+      mediaId: media._id,
+      type: 'image',
+    });
+
+    if (!message) return false;
+
+    try {
+      await loadChat(viewerId, media.chatId.toString());
+      return true;
+    } catch (error) {
+      if (error instanceof AppError && error.status === 404) return false;
+      throw error;
+    }
+  }
+
   const owner = await User.findOne({
     _id: media.ownerId,
     deletingAt: null,
@@ -61,8 +91,7 @@ async function canReadAttachedImage(media, viewerId) {
     return owner.avatarMediaId?.equals(media._id) === true;
   }
 
-
-    if (media.purpose === 'post') {
+  if (media.purpose === 'post') {
     const post = await Post.exists({ mediaId: media._id, authorId: media.ownerId });
 
     if (!post) return false;
