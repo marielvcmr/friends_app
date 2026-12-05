@@ -37,4 +37,5 @@ Un monorepo, dos aplicaciones independientes. El backend es la única puerta de 
 Proyecto realizado por:
 * Marielv Mavarez
 * Mariangeles Mavarez
+
 Para la materia Programacion de Dispositivos Moviles
