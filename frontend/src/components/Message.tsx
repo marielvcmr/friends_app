@@ -1,7 +1,6 @@
 // -c message
 import React from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -12,12 +11,13 @@ import {
 import type { ChatMessage } from '@/api';
 import { colors, radii, spacing } from '@/styles/theme';
 import { formatMessageTime } from '@/utils/dates';
+import { AuthenticatedImage } from './AuthenticatedImage';
 
 export interface MessageProps {
   message: ChatMessage;
   isMine: boolean;
   onRetry?: (message: ChatMessage) => void;
-  onPressImage?: (imageUri: string) => void;
+  onPressImage?: (message: ChatMessage) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -31,6 +31,8 @@ export function Message({
   const timeLabel = formatMessageTime(message.createdAt);
   const isFailed = message.status === 'failed';
   const isSending = message.status === 'sending';
+  const isImageMessage =
+    message.type === 'image' && Boolean(message.mediaId || message.imageUri);
 
   return (
     <View
@@ -44,19 +46,20 @@ export function Message({
         style={[
           styles.bubble,
           isMine ? styles.bubbleMine : styles.bubbleTheirs,
-          message.type === 'image' && styles.bubbleImage,
+          isImageMessage && styles.bubbleImage,
         ]}
       >
-        {message.type === 'image' && message.imageUri ? (
+        {isImageMessage ? (
           <Pressable
-            onPress={() => onPressImage?.(message.imageUri!)}
+            onPress={() => onPressImage?.(message)}
             accessibilityRole="imagebutton"
             accessibilityLabel="View full image"
           >
-            <Image
-              source={{ uri: message.imageUri }}
+            <AuthenticatedImage
+              mediaId={message.mediaId}
+              fallbackUri={message.imageUri}
               style={styles.attachmentImage}
-              resizeMode="cover"
+              accessibilityLabel="Chat image attachment"
             />
           </Pressable>
         ) : (

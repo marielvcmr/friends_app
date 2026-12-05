@@ -1,6 +1,7 @@
 // -c postComposerModal
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -11,8 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { PickedImageAsset } from '@/api';
 import { colors, radii, spacing } from '@/styles/theme';
 import { ICONS } from '@/utils/icons';
+import { pickImageAsset } from '@/utils/imagePicker';
 import { Button } from './Button';
 
 export const MAX_POST_LENGTH = 500;
@@ -23,7 +26,7 @@ export interface PostComposerModalProps {
   initialText?: string;
   isSubmitting?: boolean;
   error?: string | null;
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, imageAsset?: PickedImageAsset | null) => void;
   onClose: () => void;
 }
 
@@ -37,20 +40,38 @@ export function PostComposerModal({
   onClose,
 }: PostComposerModalProps) {
   const [text, setText] = useState(initialText);
+  const [selectedImage, setSelectedImage] = useState<PickedImageAsset | null>(
+    null
+  );
 
   useEffect(() => {
     if (visible) {
       setText(initialText);
+      setSelectedImage(null);
     }
   }, [visible, initialText]);
 
   const trimmed = text.trim();
-  const canSubmit = trimmed.length > 0 && trimmed.length <= MAX_POST_LENGTH;
   const isEdit = mode === 'edit';
+  const canSubmit =
+    (trimmed.length > 0 || (!isEdit && Boolean(selectedImage))) &&
+    trimmed.length <= MAX_POST_LENGTH;
+
+  const handlePickPhoto = async () => {
+    if (isSubmitting) return;
+    const { asset, error: pickError } = await pickImageAsset('library');
+    if (pickError) {
+      Alert.alert('Photo selection', pickError);
+      return;
+    }
+    if (asset) {
+      setSelectedImage(asset);
+    }
+  };
 
   const handleSubmit = () => {
     if (!canSubmit || isSubmitting) return;
-    onSubmit(trimmed);
+    onSubmit(trimmed, selectedImage);
   };
 
   return (
@@ -83,7 +104,7 @@ export function PostComposerModal({
               <Text style={styles.subtitle}>
                 {isEdit
                   ? 'Update your wall note'
-                  : 'Share a note with your friends'}
+                  : 'Share a note, a photo moment, or both'}
               </Text>
             </View>
 
@@ -127,6 +148,29 @@ export function PostComposerModal({
             </Text>
           </View>
 
+          {!isEdit && selectedImage ? (
+            <View style={styles.previewWrapper}>
+              <Image
+                source={{ uri: selectedImage.uri }}
+                style={styles.previewImage}
+                resizeMode="cover"
+              />
+              <Pressable
+                onPress={() => setSelectedImage(null)}
+                disabled={isSubmitting}
+                accessibilityRole="button"
+                accessibilityLabel="Remove attached photo"
+                style={styles.removePreviewBtn}
+              >
+                <Image
+                  source={ICONS.close}
+                  style={styles.removePreviewIcon}
+                  resizeMode="contain"
+                />
+              </Pressable>
+            </View>
+          ) : null}
+
           {error ? (
             <View style={styles.errorBanner} accessibilityRole="alert">
               <Text style={styles.errorText}>{error}</Text>
@@ -134,25 +178,51 @@ export function PostComposerModal({
           ) : null}
 
           <View style={styles.footer}>
-            <Button
-              label="Cancel"
-              variant="secondary"
-              size="sm"
-              fullWidth={false}
-              disabled={isSubmitting}
-              onPress={onClose}
-              style={styles.footerButton}
-            />
-            <Button
-              label={isEdit ? 'Save' : 'Post'}
-              variant="primary"
-              size="sm"
-              fullWidth={false}
-              disabled={!canSubmit}
-              loading={isSubmitting}
-              onPress={handleSubmit}
-              style={styles.footerButton}
-            />
+            {!isEdit ? (
+              <Pressable
+                onPress={handlePickPhoto}
+                disabled={isSubmitting}
+                accessibilityRole="button"
+                accessibilityLabel="Attach photo to post"
+                style={({ pressed }) => [
+                  styles.photoButton,
+                  pressed && styles.photoButtonPressed,
+                ]}
+              >
+                <Image
+                  source={ICONS.library}
+                  style={styles.photoIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.photoLabel}>
+                  {selectedImage ? 'Change photo' : 'Photo'}
+                </Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+
+            <View style={styles.footerRight}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                size="sm"
+                fullWidth={false}
+                disabled={isSubmitting}
+                onPress={onClose}
+                style={styles.footerButton}
+              />
+              <Button
+                label={isEdit ? 'Save' : 'Post'}
+                variant="primary"
+                size="sm"
+                fullWidth={false}
+                disabled={!canSubmit}
+                loading={isSubmitting}
+                onPress={handleSubmit}
+                style={styles.footerButton}
+              />
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -220,8 +290,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   input: {
-    minHeight: 120,
-    maxHeight: 200,
+    minHeight: 110,
+    maxHeight: 180,
     fontSize: 15,
     lineHeight: 22,
     color: colors.textPrimary,
@@ -234,6 +304,34 @@ const styles = StyleSheet.create({
   },
   counterMax: {
     color: colors.danger,
+  },
+  previewWrapper: {
+    position: 'relative',
+    width: '100%',
+    height: 160,
+    borderRadius: radii.input,
+    overflow: 'hidden',
+    backgroundColor: '#ECEAE4',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  removePreviewBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(23, 23, 25, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removePreviewIcon: {
+    width: 11,
+    height: 11,
+    tintColor: colors.white,
   },
   errorBanner: {
     backgroundColor: colors.dangerSoft,
@@ -249,10 +347,39 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  photoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.full,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primaryLight,
+  },
+  photoButtonPressed: {
+    opacity: 0.75,
+  },
+  photoIcon: {
+    width: 16,
+    height: 16,
+    tintColor: colors.primary,
+  },
+  photoLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  footerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
   },
   footerButton: {
-    minWidth: 96,
+    minWidth: 82,
   },
 });

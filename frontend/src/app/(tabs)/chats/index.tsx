@@ -1,6 +1,13 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import React, { useCallback } from 'react';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ChatSummary } from '@/api';
 import {
@@ -19,11 +26,21 @@ export default function ChatsScreen() {
     filteredChats,
     searchQuery,
     setSearchQuery,
+    isLoadingChats,
+    isRefreshingChats,
+    chatsError,
+    refreshChats,
     markAsRead,
   } = useChats();
 
+  useFocusEffect(
+    useCallback(() => {
+      void refreshChats(true);
+    }, [refreshChats])
+  );
+
   const handleOpenChat = (chat: ChatSummary) => {
-    markAsRead(chat._id);
+    void markAsRead(chat._id, chat.lastMessage?._id);
     router.push({
       pathname: '/(tabs)/chats/userChatScreen',
       params: {
@@ -35,20 +52,6 @@ export default function ChatsScreen() {
     });
   };
 
-  const chatCards: React.ReactNode[] = [];
-  for (let i = 0; i < filteredChats.length; i += 1) {
-    const chat = filteredChats[i];
-    chatCards.push(
-      <UserChatCard
-        key={chat._id}
-        chat={chat}
-        mainUserId={mainUser._id}
-        onPress={handleOpenChat}
-        showDivider={i < filteredChats.length - 1}
-      />
-    );
-  }
-
   const hasSearch = searchQuery.trim().length > 0;
 
   return (
@@ -57,6 +60,14 @@ export default function ChatsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshingChats}
+            onRefresh={() => refreshChats(false)}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
         <View style={styles.headerSection}>
           <HeaderDescription
@@ -71,8 +82,36 @@ export default function ChatsScreen() {
           />
         </View>
 
-        {chatCards.length > 0 ? (
-          <View style={styles.list}>{chatCards}</View>
+        {isLoadingChats ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.emptySubtitle}>Loading conversations...</Text>
+          </View>
+        ) : chatsError ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Could not load chats</Text>
+            <Text style={styles.emptySubtitle}>{chatsError}</Text>
+            <Button
+              label="Try again"
+              variant="primary"
+              size="sm"
+              fullWidth={false}
+              onPress={() => refreshChats(false)}
+              style={styles.emptyButton}
+            />
+          </View>
+        ) : filteredChats.length > 0 ? (
+          <View style={styles.list}>
+            {filteredChats.map((chat, i) => (
+              <UserChatCard
+                key={chat._id}
+                chat={chat}
+                mainUserId={mainUser._id}
+                onPress={handleOpenChat}
+                showDivider={i < filteredChats.length - 1}
+              />
+            ))}
+          </View>
         ) : (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>
@@ -117,6 +156,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
+  },
+  stateContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.xxl,
+    gap: spacing.md,
   },
   emptyCard: {
     backgroundColor: colors.surface,

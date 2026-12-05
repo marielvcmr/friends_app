@@ -66,6 +66,7 @@ export function UserCard({
           firstName={user.name}
           lastName={user.lastName}
           color={user.avatarColor}
+          mediaId={user.avatarMediaId}
           size={52}
         />
 

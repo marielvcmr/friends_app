@@ -1,13 +1,14 @@
 // -c userIcon
 import React from 'react';
 import {
-  Image,
   StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { useMediaSource } from '@/hooks/useMediaSource';
 import {
   avatarColors,
   colors,
@@ -23,6 +24,7 @@ export interface UserIconProps {
   customColor?: string;
   textColor?: string;
   imageUri?: string | null;
+  mediaId?: string | null;
   size?: number;
   style?: StyleProp<ViewStyle>;
 }
@@ -35,9 +37,15 @@ export function UserIcon({
   customColor,
   textColor,
   imageUri,
+  mediaId,
   size = 48,
   style,
 }: UserIconProps) {
+  const { source: mediaSource } = useMediaSource(
+    imageUri ? null : mediaId,
+    imageUri
+  );
+
   const backgroundColor = customColor ?? avatarColors[color];
   const displayInitials =
     initials?.trim().slice(0, 2).toUpperCase() ||
@@ -63,15 +71,16 @@ export function UserIcon({
       accessibilityRole="image"
       accessibilityLabel={`Avatar ${displayInitials}`}
     >
-      {imageUri ? (
-        <Image
-          source={{ uri: imageUri }}
+      {mediaSource ? (
+        <ExpoImage
+          source={mediaSource}
+          contentFit="cover"
+          transition={180}
           style={{
             width: size,
             height: size,
             borderRadius: size / 2,
           }}
-          resizeMode="cover"
         />
       ) : (
         <Text

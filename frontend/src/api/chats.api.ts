@@ -33,7 +33,17 @@ export interface ChatSummary {
   lastMessage: ChatMessage | null;
   unreadCount: number;
   canSend: boolean;
-  updatedAt: string;
+  updatedAt?: string;
+}
+
+export interface ChatListResponse extends PaginatedResponse<ChatSummary> {
+  unreadChatCount: number;
+}
+
+export interface ChatReadMarker {
+  chatId: string;
+  userId: string;
+  messageId: string;
 }
 
 export interface ChatMessagesResponse {
@@ -44,8 +54,8 @@ export interface ChatMessagesResponse {
 export function listChatsApi(
   page = 1,
   limit = 20
-): Promise<PaginatedResponse<ChatSummary>> {
-  return apiRequest<PaginatedResponse<ChatSummary>>(
+): Promise<ChatListResponse> {
+  return apiRequest<ChatListResponse>(
     `/chats?page=${page}&limit=${limit}`,
     {
       method: 'GET',
@@ -75,8 +85,8 @@ export function getChatMessagesApi(
 export function markChatReadApi(
   chatId: string,
   messageId: string
-): Promise<void> {
-  return apiRequest<void>(`/chats/${chatId}/read`, {
+): Promise<ChatReadMarker> {
+  return apiRequest<ChatReadMarker>(`/chats/${chatId}/read`, {
     method: 'PATCH',
     body: { messageId },
     auth: true,

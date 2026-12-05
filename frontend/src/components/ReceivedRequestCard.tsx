@@ -85,6 +85,7 @@ export function ReceivedRequestCard({
             firstName={peer.name}
             lastName={peer.lastName}
             color={peer.avatarColor}
+            mediaId={peer.avatarMediaId}
             size={76}
           />
         </View>

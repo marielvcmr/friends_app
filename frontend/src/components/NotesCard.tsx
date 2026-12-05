@@ -46,6 +46,7 @@ export function NotesCard({
             firstName={author.name}
             lastName={author.lastName}
             color={author.avatarColor}
+            mediaId={author.avatarMediaId}
             size={34}
           />
           <View style={styles.authorInfo}>

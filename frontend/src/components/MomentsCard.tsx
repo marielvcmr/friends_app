@@ -66,6 +66,7 @@ export function MomentsCard({
             firstName={author.name}
             lastName={author.lastName}
             color={author.avatarColor}
+            mediaId={author.avatarMediaId}
             size={28}
           />
           <Text style={styles.authorName} numberOfLines={1}>

@@ -1,22 +1,35 @@
 import React from 'react';
-import { Image } from 'react-native';
 import { Tabs } from 'expo-router';
-import { colors } from '@/styles/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TabIcon } from '@/components';
+import { useSocket } from '@/hooks/useSocket';
+import { colors, spacing } from '@/styles/theme';
 import { ICONS } from '@/utils/icons';
 
+const TAB_BAR_BASE_HEIGHT = 56;
+const TAB_ICON_SIZE = 22;
+
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const { pendingRequestsCount, unreadChatsCount } = useSocket();
+  const bottomPadding = Math.max(insets.bottom, spacing.sm);
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneStyle: { backgroundColor: colors.background },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
+        tabBarHideOnKeyboard: true,
         tabBarStyle: {
           backgroundColor: colors.surface,
+          borderTopWidth: 1,
           borderTopColor: colors.border,
-          height: 62,
-          paddingBottom: 8,
-          paddingTop: 6,
+          height: TAB_BAR_BASE_HEIGHT + bottomPadding,
+          paddingTop: spacing.xs + 2,
+          paddingBottom: bottomPadding,
+          elevation: 0,
         },
         tabBarLabelStyle: {
           fontSize: 11,
@@ -28,12 +41,8 @@ export default function TabsLayout() {
         name="exploreScreen"
         options={{
           title: 'Explore',
-          tabBarIcon: ({ color, size }) => (
-            <Image
-              source={ICONS.compass}
-              style={{ width: size - 2, height: size - 2, tintColor: color }}
-              resizeMode="contain"
-            />
+          tabBarIcon: ({ color }) => (
+            <TabIcon source={ICONS.compass} color={color} size={TAB_ICON_SIZE} />
           ),
         }}
       />
@@ -41,11 +50,12 @@ export default function TabsLayout() {
         name="requests"
         options={{
           title: 'Requests',
-          tabBarIcon: ({ color, size }) => (
-            <Image
+          tabBarIcon: ({ color }) => (
+            <TabIcon
               source={ICONS.userPlus}
-              style={{ width: size - 2, height: size - 2, tintColor: color }}
-              resizeMode="contain"
+              color={color}
+              size={TAB_ICON_SIZE}
+              badgeCount={pendingRequestsCount}
             />
           ),
         }}
@@ -54,11 +64,12 @@ export default function TabsLayout() {
         name="chats"
         options={{
           title: 'Chats',
-          tabBarIcon: ({ color, size }) => (
-            <Image
+          tabBarIcon: ({ color }) => (
+            <TabIcon
               source={ICONS.chat}
-              style={{ width: size - 2, height: size - 2, tintColor: color }}
-              resizeMode="contain"
+              color={color}
+              size={TAB_ICON_SIZE}
+              badgeCount={unreadChatsCount}
             />
           ),
         }}
@@ -67,12 +78,8 @@ export default function TabsLayout() {
         name="friends"
         options={{
           title: 'Friends',
-          tabBarIcon: ({ color, size }) => (
-            <Image
-              source={ICONS.users}
-              style={{ width: size - 2, height: size - 2, tintColor: color }}
-              resizeMode="contain"
-            />
+          tabBarIcon: ({ color }) => (
+            <TabIcon source={ICONS.users} color={color} size={TAB_ICON_SIZE} />
           ),
         }}
       />
@@ -80,12 +87,8 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, size }) => (
-            <Image
-              source={ICONS.user}
-              style={{ width: size - 2, height: size - 2, tintColor: color }}
-              resizeMode="contain"
-            />
+          tabBarIcon: ({ color }) => (
+            <TabIcon source={ICONS.user} color={color} size={TAB_ICON_SIZE} />
           ),
         }}
       />

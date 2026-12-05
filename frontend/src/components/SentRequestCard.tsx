@@ -47,6 +47,7 @@ export function SentRequestCard({
         firstName={peer.name}
         lastName={peer.lastName}
         color={peer.avatarColor}
+        mediaId={peer.avatarMediaId}
         size={48}
       />
 

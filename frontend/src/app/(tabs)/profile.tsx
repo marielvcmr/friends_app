@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -11,7 +12,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { WallPost } from '@/api';
+import type { PickedImageAsset, WallPost } from '@/api';
 import {
   AuthenticatedImage,
   Button,
@@ -26,7 +27,10 @@ import { useMyProfile } from '@/hooks/useMyProfile';
 import { globalStyles } from '@/styles/globalStyles';
 import { colors, radii, spacing } from '@/styles/theme';
 import { ICONS } from '@/utils/icons';
+import { pickImageAsset } from '@/utils/imagePicker';
 import { getInterestLabel } from '@/utils/interests';
+
+const MAX_PROFILE_PHOTOS = 6;
 
 interface ViewerMedia {
   mediaId?: string | null;
@@ -44,18 +48,23 @@ export default function ProfileScreen() {
     postsError,
     isSavingPost,
     postActionError,
+    isUpdatingPhoto,
+    photoActionError,
     clearPostActionError,
     refresh,
     retryPosts,
     createPost,
     editPost,
     deletePost,
+    addGalleryPhoto,
+    removeGalleryPhoto,
     logout,
   } = useMyProfile();
 
   const [composerVisible, setComposerVisible] = useState(false);
   const [editingPost, setEditingPost] = useState<WallPost | null>(null);
   const [deletingPost, setDeletingPost] = useState<WallPost | null>(null);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [viewerMedia, setViewerMedia] = useState<ViewerMedia | null>(null);
 
@@ -79,13 +88,34 @@ export default function ProfileScreen() {
     clearPostActionError();
   };
 
-  const handleSubmitPost = async (text: string) => {
+  const handleSubmitPost = async (
+    text: string,
+    imageAsset?: PickedImageAsset | null
+  ) => {
     const ok = editingPost
       ? await editPost(editingPost._id, text)
-      : await createPost(text);
+      : await createPost(text, imageAsset);
     if (ok) {
       handleCloseComposer();
     }
+  };
+
+  const handleAddGalleryPhoto = async () => {
+    if (isUpdatingPhoto || user.photoIds.length >= MAX_PROFILE_PHOTOS) return;
+    const { asset, error } = await pickImageAsset('library');
+    if (error) {
+      Alert.alert('Photo library', error);
+      return;
+    }
+    if (!asset) return;
+    await addGalleryPhoto(asset);
+  };
+
+  const handleConfirmDeletePhoto = async () => {
+    if (!deletingPhotoId) return;
+    const targetId = deletingPhotoId;
+    setDeletingPhotoId(null);
+    await removeGalleryPhoto(targetId);
   };
 
   const handleConfirmDeletePost = async () => {
@@ -108,6 +138,9 @@ export default function ProfileScreen() {
       caption: post.text,
     });
   };
+
+  const photoIds = user.photoIds ?? [];
+  const canAddMorePhotos = photoIds.length < MAX_PROFILE_PHOTOS;
 
   return (
     <SafeAreaView style={globalStyles.safeArea} edges={['top']}>
@@ -169,6 +202,7 @@ export default function ProfileScreen() {
                   firstName={user.name}
                   lastName={user.lastName}
                   color={user.avatarColor}
+                  mediaId={user.avatarMediaId}
                   size={76}
                 />
               )}
@@ -231,34 +265,80 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          {/* Additional Photos Gallery */}
-          {user.photoIds && user.photoIds.length > 0 ? (
-            <View style={styles.photosSection}>
-              <View style={styles.sectionHeaderRow}>
+          {/* Additional Photos Gallery (up to 6 photos) */}
+          <View style={styles.photosSection}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.sectionTitleGroup}>
                 <Text style={styles.sectionHeading}>Photos</Text>
-                <Text style={styles.sectionMeta}>{user.photoIds.length}/6</Text>
+                <Text style={styles.sectionMeta}>
+                  {photoIds.length}/{MAX_PROFILE_PHOTOS}
+                </Text>
               </View>
+              {canAddMorePhotos ? (
+                <Button
+                  label="Add photo"
+                  variant="secondary"
+                  size="sm"
+                  fullWidth={false}
+                  leftIcon={ICONS.add}
+                  iconSize={14}
+                  loading={isUpdatingPhoto}
+                  onPress={handleAddGalleryPhoto}
+                  style={styles.postsAddBtn}
+                />
+              ) : null}
+            </View>
+
+            {photoActionError ? (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorBannerText}>{photoActionError}</Text>
+              </View>
+            ) : null}
+
+            {photoIds.length > 0 ? (
               <View style={styles.photoGrid}>
-                {user.photoIds.map((photoId) => (
-                  <Pressable
-                    key={photoId}
-                    onPress={() => setViewerMedia({ mediaId: photoId })}
-                    accessibilityRole="button"
-                    accessibilityLabel="View gallery photo"
-                    style={({ pressed }) => [
-                      styles.photoTile,
-                      pressed && styles.photoTilePressed,
-                    ]}
-                  >
-                    <AuthenticatedImage
-                      mediaId={photoId}
-                      style={styles.photoTileImage}
-                    />
-                  </Pressable>
+                {photoIds.map((photoId) => (
+                  <View key={photoId} style={styles.photoTile}>
+                    <Pressable
+                      onPress={() => setViewerMedia({ mediaId: photoId })}
+                      accessibilityRole="button"
+                      accessibilityLabel="View gallery photo"
+                      style={({ pressed }) => [
+                        styles.photoTilePress,
+                        pressed && styles.photoTilePressed,
+                      ]}
+                    >
+                      <AuthenticatedImage
+                        mediaId={photoId}
+                        style={styles.photoTileImage}
+                      />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setDeletingPhotoId(photoId)}
+                      hitSlop={6}
+                      disabled={isUpdatingPhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove photo"
+                      style={styles.deletePhotoBtn}
+                    >
+                      <Image
+                        source={ICONS.close}
+                        style={styles.deletePhotoIcon}
+                        resizeMode="contain"
+                      />
+                    </Pressable>
+                  </View>
                 ))}
               </View>
-            </View>
-          ) : null}
+            ) : (
+              <View style={styles.emptyPhotosCard}>
+                <Text style={styles.emptyPhotosText}>
+                  Add up to {MAX_PROFILE_PHOTOS} extra photos visible only to
+                  your friends.
+                </Text>
+              </View>
+            )}
+          </View>
 
           {/* Reused ProfilePostsSection with owner actions + Add shortcut */}
           <ProfilePostsSection
@@ -329,6 +409,44 @@ export default function ProfileScreen() {
                 variant="danger"
                 size="md"
                 onPress={handleConfirmDeletePost}
+                style={styles.actionBtn}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Gallery Photo Confirmation Modal */}
+      <Modal
+        visible={Boolean(deletingPhotoId)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeletingPhotoId(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setDeletingPhotoId(null)}
+            accessibilityLabel="Cancel remove photo"
+          />
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Remove photo?</Text>
+            <Text style={styles.confirmSubtitle}>
+              This photo will be removed from your profile gallery.
+            </Text>
+            <View style={styles.confirmActions}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                onPress={() => setDeletingPhotoId(null)}
+                style={styles.actionBtn}
+              />
+              <Button
+                label="Remove"
+                variant="danger"
+                size="md"
+                onPress={handleConfirmDeletePhoto}
                 style={styles.actionBtn}
               />
             </View>
@@ -529,9 +647,14 @@ const styles = StyleSheet.create({
   },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xs,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
   },
   sectionHeading: {
     fontSize: 18,
@@ -543,6 +666,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.textSecondary,
+  },
+  errorBanner: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radii.input,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  errorBannerText: {
+    color: colors.danger,
+    fontSize: 12,
+    fontWeight: '600',
   },
   photoGrid: {
     flexDirection: 'row',
@@ -556,6 +690,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border,
+    position: 'relative',
+  },
+  photoTilePress: {
+    width: '100%',
+    height: '100%',
   },
   photoTilePressed: {
     opacity: 0.88,
@@ -563,6 +702,35 @@ const styles = StyleSheet.create({
   photoTileImage: {
     width: '100%',
     height: '100%',
+  },
+  deletePhotoBtn: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 24,
+    height: 24,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(23, 23, 25, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deletePhotoIcon: {
+    width: 10,
+    height: 10,
+    tintColor: colors.white,
+  },
+  emptyPhotosCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
+  emptyPhotosText: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+    textAlign: 'center',
   },
   modalBackdrop: {
     flex: 1,

@@ -10,7 +10,13 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ApiError, type RegisterPayload } from '@/api';
+import {
+  ApiError,
+  setMyAvatarApi,
+  uploadMediaApi,
+  type PickedImageAsset,
+  type RegisterPayload,
+} from '@/api';
 import {
   Button,
   InterestsSectionGrid,
@@ -29,6 +35,7 @@ import {
 } from '@/styles/theme';
 import { ICONS } from '@/utils/icons';
 import { MAX_BIO_LENGTH, MAX_INTERESTS } from '@/utils/interests';
+import { pickImageAsset } from '@/utils/imagePicker';
 import {
   birthDateToISO,
   formatBirthDateInput,
@@ -88,9 +95,10 @@ const STEP_2_BACKEND_FIELDS = new Set([
 ]);
 
 export default function RegisterScreen() {
-  const { register } = useAuth();
+  const { register, setCurrentUser } = useAuth();
   const [step, setStep] = useState<RegisterStep>(1);
   const [submitting, setSubmitting] = useState(false);
+  const [pickedPhoto, setPickedPhoto] = useState<PickedImageAsset | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [form, setForm] = useState<RegisterFormState>({
@@ -206,6 +214,7 @@ export default function RegisterScreen() {
   };
 
   const handleCycleAvatarColor = () => {
+    setPickedPhoto(null);
     setForm((prev) => {
       const currentIdx = AVATAR_COLOR_KEYS.indexOf(prev.avatarColor);
       const nextColor =
@@ -214,11 +223,15 @@ export default function RegisterScreen() {
     });
   };
 
-  const handlePickPhoto = (source: 'library' | 'camera') => {
-    Alert.alert(
-      source === 'camera' ? 'Camera' : 'Photo Library',
-      'Image upload will be connected once the backend media endpoint is ready. You can customize your avatar color and create your account now.'
-    );
+  const handlePickPhoto = async (source: 'library' | 'camera') => {
+    const { asset, error } = await pickImageAsset(source);
+    if (error) {
+      Alert.alert(source === 'camera' ? 'Camera' : 'Photo Library', error);
+      return;
+    }
+    if (!asset) return;
+    setPickedPhoto(asset);
+    setForm((prev) => ({ ...prev, photoUri: asset.uri }));
   };
 
   const handleCompleteRegistration = async () => {
@@ -249,7 +262,28 @@ export default function RegisterScreen() {
 
     setSubmitting(true);
     try {
-      await register(payload);
+      const authResponse = await register(payload);
+
+      if (pickedPhoto) {
+        try {
+          const { media } = await uploadMediaApi({
+            asset: pickedPhoto,
+            purpose: 'avatar',
+            token: authResponse.token,
+          });
+          const { user: updatedUser } = await setMyAvatarApi(
+            media._id,
+            authResponse.token
+          );
+          setCurrentUser(updatedUser);
+        } catch {
+          Alert.alert(
+            'Account created',
+            'Your account is ready, but we could not upload your profile photo right now. You can add it anytime from Edit profile.'
+          );
+        }
+      }
+
       router.replace('/(tabs)/exploreScreen');
     } catch (error) {
       if (error instanceof ApiError) {

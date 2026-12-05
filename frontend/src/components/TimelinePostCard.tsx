@@ -65,6 +65,7 @@ export function TimelinePostCard({
             firstName={author.name}
             lastName={author.lastName}
             color={author.avatarColor}
+            mediaId={author.avatarMediaId}
             size={32}
           />
           <View style={styles.authorMeta}>

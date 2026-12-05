@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -12,7 +14,11 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ApiError,
+  deleteMyAccountApi,
+  deleteMyAvatarApi,
+  setMyAvatarApi,
   updateMyProfileApi,
+  uploadMediaApi,
   type UpdateMyProfilePayload,
 } from '@/api';
 import {
@@ -34,6 +40,8 @@ import {
   type AvatarColorKey,
 } from '@/styles/theme';
 import { env } from '@/utils/env';
+import { ICONS } from '@/utils/icons';
+import { pickImageAsset } from '@/utils/imagePicker';
 import { MAX_BIO_LENGTH, MAX_INTERESTS } from '@/utils/interests';
 import {
   birthDateToISO,
@@ -75,18 +83,18 @@ function arraysEqualAsSet(a: string[], b: string[]): boolean {
 }
 
 export default function EditProfileScreen() {
-  const { user, token, setCurrentUser } = useAuth();
+  const { user, token, setCurrentUser, logout } = useAuth();
   const isLiveBackend = Boolean(env.isBackendConfigured && token && user);
 
   const initialState = useMemo<EditFormState>(
     () => ({
-      firstName: user?.name ?? 'Alex',
-      lastName: user?.lastName ?? 'Rivera',
-      username: user?.username ?? 'alexrivera',
-      email: user?.email ?? 'alex.rivera@example.com',
-      birthDate: isoToBirthDateDisplay(user?.birthDate) || '05/14/2001',
+      firstName: user?.name ?? '',
+      lastName: user?.lastName ?? '',
+      username: user?.username ?? '',
+      email: user?.email ?? '',
+      birthDate: isoToBirthDateDisplay(user?.birthDate),
       bio: user?.bio ?? '',
-      interests: user?.interests ?? ['music', 'travel'],
+      interests: user?.interests ?? [],
       avatarColor: user?.avatarColor ?? 'purple',
       newPassword: '',
       confirmPassword: '',
@@ -99,6 +107,14 @@ export default function EditProfileScreen() {
   const [errors, setErrors] = useState<EditFormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const [isUpdatingAvatar, setIsUpdatingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const updateField = <K extends keyof EditFormState>(
     key: K,
@@ -138,6 +154,76 @@ export default function EditProfileScreen() {
       return next;
     });
     setServerError(null);
+  };
+
+  const handleUploadAvatar = async (source: 'library' | 'camera') => {
+    if (!isLiveBackend || isUpdatingAvatar) return;
+    setAvatarError(null);
+
+    const { asset, error } = await pickImageAsset(source);
+    if (error) {
+      Alert.alert(source === 'camera' ? 'Camera' : 'Photo Library', error);
+      return;
+    }
+    if (!asset) return;
+
+    setIsUpdatingAvatar(true);
+    try {
+      const { media } = await uploadMediaApi({ asset, purpose: 'avatar' });
+      const { user: updatedUser } = await setMyAvatarApi(media._id);
+      setCurrentUser(updatedUser);
+    } catch (err) {
+      setAvatarError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not update profile photo. Please try again.'
+      );
+    } finally {
+      setIsUpdatingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!isLiveBackend || !user?.avatarMediaId || isUpdatingAvatar) return;
+    setAvatarError(null);
+    setIsUpdatingAvatar(true);
+
+    try {
+      await deleteMyAvatarApi();
+      setCurrentUser({ ...user, avatarMediaId: null });
+    } catch (err) {
+      setAvatarError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not remove profile photo. Please try again.'
+      );
+    } finally {
+      setIsUpdatingAvatar(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!deletePassword) {
+      setDeleteError('Enter your current password to confirm deletion.');
+      return;
+    }
+
+    setIsDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      await deleteMyAccountApi(deletePassword);
+      setShowDeleteModal(false);
+      await logout();
+      router.replace('/(auth)/loginScreen');
+    } catch (err) {
+      setDeleteError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not delete account. Please check your password and try again.'
+      );
+    } finally {
+      setIsDeletingAccount(false);
+    }
   };
 
   const emailChanged =
@@ -260,18 +346,6 @@ export default function EditProfileScreen() {
       if (isLiveBackend) {
         const { user: updatedUser } = await updateMyProfileApi(payload);
         setCurrentUser(updatedUser);
-      } else if (user) {
-        setCurrentUser({
-          ...user,
-          name: normalizedFirst,
-          lastName: normalizedLast,
-          username: normalizedUser,
-          email: normalizedEmail,
-          birthDate: isoBirthDate ?? user.birthDate,
-          bio: trimmedBio,
-          interests: form.interests,
-          avatarColor: form.avatarColor,
-        });
       }
       router.back();
     } catch (error) {
@@ -326,7 +400,7 @@ export default function EditProfileScreen() {
         >
           <HeaderDescription
             title="Edit profile"
-            description="Update your info, avatar color, and interests"
+            description="Update your info, photo, and interests"
             onBack={() => router.back()}
             backAccessibilityLabel="Back to profile"
             style={styles.header}
@@ -339,15 +413,17 @@ export default function EditProfileScreen() {
           ) : null}
 
           <View style={styles.sectionsStack}>
-            {/* Avatar Color Picker Card */}
+            {/* Avatar Photo & Color Picker Card */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Avatar color</Text>
+              <Text style={styles.sectionTitle}>Profile photo & color</Text>
+
               <View style={styles.avatarPreviewRow}>
                 <UserIcon
                   firstName={form.firstName}
                   lastName={form.lastName}
                   color={form.avatarColor}
-                  size={72}
+                  mediaId={user?.avatarMediaId}
+                  size={74}
                 />
                 <View style={styles.swatchesGrid}>
                   {AVATAR_COLOR_KEYS.map((colorKey) => {
@@ -375,6 +451,45 @@ export default function EditProfileScreen() {
                   })}
                 </View>
               </View>
+
+              <View style={styles.avatarButtonsRow}>
+                <Button
+                  label="Library"
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={ICONS.library}
+                  iconSize={16}
+                  loading={isUpdatingAvatar}
+                  onPress={() => handleUploadAvatar('library')}
+                  style={styles.footerBtn}
+                />
+                <Button
+                  label="Camera"
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={ICONS.camera}
+                  iconSize={16}
+                  disabled={isUpdatingAvatar}
+                  onPress={() => handleUploadAvatar('camera')}
+                  style={styles.footerBtn}
+                />
+              </View>
+
+              {user?.avatarMediaId ? (
+                <Button
+                  label="Remove photo (use initials)"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isUpdatingAvatar}
+                  onPress={handleRemoveAvatar}
+                />
+              ) : null}
+
+              {avatarError ? (
+                <View style={styles.errorBanner} accessibilityRole="alert">
+                  <Text style={styles.errorBannerText}>{avatarError}</Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Personal Details Card */}
@@ -521,9 +636,91 @@ export default function EditProfileScreen() {
                 style={styles.footerBtn}
               />
             </View>
+
+            {/* Danger Zone: Delete Account */}
+            <View style={styles.dangerCard}>
+              <Text style={styles.dangerTitle}>Danger zone</Text>
+              <Text style={styles.dangerDescription}>
+                Deleting your account permanently removes your profile,
+                friendships, chats, messages, posts, and uploaded photos.
+              </Text>
+              <Button
+                label="Delete account"
+                variant="danger"
+                size="sm"
+                onPress={() => {
+                  setDeletePassword('');
+                  setDeleteError(null);
+                  setShowDeleteModal(true);
+                }}
+              />
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Delete Account Confirmation Modal */}
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeletingAccount) setShowDeleteModal(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!isDeletingAccount) setShowDeleteModal(false);
+            }}
+            accessibilityLabel="Cancel account deletion"
+          />
+
+          <View style={styles.deleteModalCard}>
+            <Text style={styles.deleteModalTitle}>Delete account?</Text>
+            <Text style={styles.deleteModalSubtitle}>
+              This action is irreversible. Enter your current password to
+              permanently delete your account.
+            </Text>
+
+            <SignUpInput1
+              label="Current password"
+              value={deletePassword}
+              onChangeText={(value) => {
+                setDeletePassword(value);
+                if (deleteError) setDeleteError(null);
+              }}
+              placeholder="Enter your current password"
+              isPassword
+              autoCapitalize="none"
+              error={deleteError ?? undefined}
+            />
+
+            <View style={styles.footerActions}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                disabled={isDeletingAccount}
+                onPress={() => setShowDeleteModal(false)}
+                style={styles.footerBtn}
+              />
+              <Button
+                label="Delete account"
+                variant="danger"
+                size="md"
+                loading={isDeletingAccount}
+                onPress={handleDeleteAccount}
+                style={styles.footerBtn}
+              />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -572,6 +769,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.lg,
   },
+  avatarButtonsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm + 2,
+  },
   swatchesGrid: {
     flex: 1,
     flexDirection: 'row',
@@ -603,5 +804,51 @@ const styles = StyleSheet.create({
   },
   footerBtn: {
     flex: 1,
+  },
+  dangerCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: '#F3C6C4',
+    padding: spacing.lg,
+    gap: spacing.sm + 2,
+    marginTop: spacing.sm,
+  },
+  dangerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.danger,
+  },
+  dangerDescription: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(23, 23, 25, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  deleteModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: colors.surface,
+    borderRadius: radii.card + 6,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  deleteModalTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  deleteModalSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    textAlign: 'center',
   },
 });

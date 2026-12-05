@@ -30,7 +30,9 @@ export function UserChatCard({
 }: UserChatCardProps) {
   const { peer, lastMessage, unreadCount, canSend, updatedAt } = chat;
   const hasUnread = unreadCount > 0;
-  const relativeTime = formatRelativeTime(updatedAt);
+  const relativeTime = formatRelativeTime(
+    lastMessage?.createdAt ?? updatedAt ?? ''
+  );
 
   let previewText = 'Say hi to start chatting';
   if (lastMessage) {
@@ -56,6 +58,7 @@ export function UserChatCard({
         firstName={peer.name}
         lastName={peer.lastName}
         color={peer.avatarColor}
+        mediaId={peer.avatarMediaId}
         size={48}
       />
 

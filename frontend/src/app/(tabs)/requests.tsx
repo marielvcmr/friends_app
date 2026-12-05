@@ -20,11 +20,13 @@ import {
   SentRequestCard,
   UserIcon,
 } from '@/components';
+import { useAuth } from '@/hooks/useAuth';
 import { useRequests } from '@/hooks/useRequests';
 import { globalStyles } from '@/styles/globalStyles';
 import { colors, radii, spacing } from '@/styles/theme';
 
 export default function RequestsScreen() {
+  const { user } = useAuth();
   const {
     activeTab,
     setActiveTab,
@@ -53,12 +55,40 @@ export default function RequestsScreen() {
   };
 
   const handleOpenMatchChat = () => {
-    const peerName = matchedFriend?.peer.name ?? 'your new friend';
+    if (!matchedFriend) return;
+    const { peer, chatId } = matchedFriend;
     dismissMatch();
-    Alert.alert(
-      'Chat ready',
-      `Direct chat with ${peerName} will open here once the chat screen is implemented.`
-    );
+
+    if (!chatId) {
+      router.push('/(tabs)/chats');
+      return;
+    }
+
+    router.push({
+      pathname: '/(tabs)/chats/userChatScreen',
+      params: {
+        chatId,
+        mainUser: user
+          ? JSON.stringify({
+              _id: user._id,
+              username: user.username,
+              name: user.name,
+              lastName: user.lastName,
+              avatarColor: user.avatarColor,
+              avatarMediaId: user.avatarMediaId,
+            })
+          : undefined,
+        userInChat: JSON.stringify({
+          _id: peer._id,
+          username: peer.username,
+          name: peer.name,
+          lastName: peer.lastName,
+          avatarColor: peer.avatarColor,
+          avatarMediaId: peer.avatarMediaId,
+        }),
+        canSend: 'true',
+      },
+    });
   };
 
   const renderHeader = () => (

@@ -11,9 +11,11 @@ export {
   getChatMessagesApi,
   listChatsApi,
   markChatReadApi,
+  type ChatListResponse,
   type ChatMessage,
   type ChatMessagesResponse,
   type ChatParticipant,
+  type ChatReadMarker,
   type ChatSummary,
   type MessageDeliveryStatus,
   type MessageType,
@@ -39,6 +41,14 @@ export {
   type UpdateFriendshipResponse,
 } from './friendships.api';
 export {
+  uploadMediaApi,
+  type MediaPurpose,
+  type PickedImageAsset,
+  type UploadedMedia,
+  type UploadMediaParams,
+  type UploadMediaResponse,
+} from './media.api';
+export {
   createPostApi,
   deletePostApi,
   listUserPostsApi,
@@ -49,8 +59,13 @@ export {
   type WallPost,
 } from './posts.api';
 export {
+  addMyPhotoApi,
+  deleteMyAccountApi,
+  deleteMyAvatarApi,
+  deleteMyPhotoApi,
   getExploreUsersApi,
   getUserProfileApi,
+  setMyAvatarApi,
   updateMyProfileApi,
   type ExploreUser,
   type ExploreUsersParams,

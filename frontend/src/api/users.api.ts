@@ -116,3 +116,47 @@ export function updateMyProfileApi(
     auth: true,
   });
 }
+
+export function deleteMyAccountApi(currentPassword: string): Promise<void> {
+  return apiRequest<void>('/users/me', {
+    method: 'DELETE',
+    body: { currentPassword },
+    auth: true,
+  });
+}
+
+export function setMyAvatarApi(
+  mediaId: string,
+  token?: string | null
+): Promise<UpdateMyProfileResponse> {
+  return apiRequest<UpdateMyProfileResponse>('/users/me/avatar', {
+    method: 'PUT',
+    body: { mediaId },
+    auth: true,
+    token,
+  });
+}
+
+export function deleteMyAvatarApi(): Promise<void> {
+  return apiRequest<void>('/users/me/avatar', {
+    method: 'DELETE',
+    auth: true,
+  });
+}
+
+export function addMyPhotoApi(
+  mediaId: string
+): Promise<UpdateMyProfileResponse> {
+  return apiRequest<UpdateMyProfileResponse>('/users/me/photos', {
+    method: 'POST',
+    body: { mediaId },
+    auth: true,
+  });
+}
+
+export function deleteMyPhotoApi(mediaId: string): Promise<void> {
+  return apiRequest<void>(`/users/me/photos/${mediaId}`, {
+    method: 'DELETE',
+    auth: true,
+  });
+}

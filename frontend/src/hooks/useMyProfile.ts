@@ -1,61 +1,49 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
+  addMyPhotoApi,
   ApiError,
   createPostApi,
+  deleteMyPhotoApi,
   deletePostApi,
   listUserPostsApi,
   updatePostApi,
+  uploadMediaApi,
+  type PickedImageAsset,
   type PrivateUser,
   type WallPost,
 } from '@/api';
 import { useAuth } from '@/hooks/useAuth';
 import { env } from '@/utils/env';
 
-const DEMO_MY_USER: PrivateUser = {
-  _id: 'demo-me',
-  username: 'alexrivera',
-  email: 'alex.rivera@example.com',
-  name: 'Alex',
-  lastName: 'Rivera',
-  birthDate: '2001-05-14',
-  age: 25,
-  bio: 'Coffee enthusiast, weekend hiker, and always collecting vinyl records.',
-  interests: ['music', 'travel', 'photography', 'food', 'tech'],
+const FALLBACK_USER: PrivateUser = {
+  _id: '',
+  username: '',
+  email: '',
+  name: '',
+  lastName: '',
+  birthDate: '',
+  age: 18,
+  bio: '',
+  interests: [],
   avatarColor: 'purple',
   avatarMediaId: null,
   photoIds: [],
 };
 
-function createDemoMyPosts(authorId: string): WallPost[] {
-  const now = Date.now();
-  return [
-    {
-      _id: 'demo-my-post-1',
-      authorId,
-      text: 'Just finished organizing my weekend playlist. Always open to indie recommendations!',
-      mediaId: null,
-      createdAt: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
-      updatedAt: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
-    },
-  ];
-}
-
 export function useMyProfile() {
   const { user, token, refreshMe, setCurrentUser, logout } = useAuth();
   const isLiveBackend = Boolean(env.isBackendConfigured && token && user);
+  const currentUser = user ?? FALLBACK_USER;
 
-  const [demoUser, setDemoUser] = useState<PrivateUser>(DEMO_MY_USER);
-  const currentUser = user ?? demoUser;
-
-  const [posts, setPosts] = useState<WallPost[]>(() =>
-    isLiveBackend ? [] : createDemoMyPosts(currentUser._id)
-  );
+  const [posts, setPosts] = useState<WallPost[]>([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(isLiveBackend);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [postsError, setPostsError] = useState<string | null>(null);
   const [isSavingPost, setIsSavingPost] = useState(false);
   const [postActionError, setPostActionError] = useState<string | null>(null);
+  const [isUpdatingPhoto, setIsUpdatingPhoto] = useState(false);
+  const [photoActionError, setPhotoActionError] = useState<string | null>(null);
 
   const loadPosts = useCallback(
     async (mode: 'initial' | 'refresh' | 'silent' = 'initial') => {
@@ -91,8 +79,9 @@ export function useMyProfile() {
 
   useEffect(() => {
     if (isLiveBackend) {
-      loadPosts('initial');
+      void loadPosts('initial');
     } else {
+      setPosts([]);
       setIsLoadingPosts(false);
     }
   }, [isLiveBackend, loadPosts]);
@@ -100,7 +89,7 @@ export function useMyProfile() {
   useFocusEffect(
     useCallback(() => {
       if (isLiveBackend) {
-        loadPosts('silent');
+        void loadPosts('silent');
       }
     }, [isLiveBackend, loadPosts])
   );
@@ -116,27 +105,30 @@ export function useMyProfile() {
   }, [isLiveBackend, refreshMe, loadPosts]);
 
   const createPost = useCallback(
-    async (text: string): Promise<boolean> => {
-      if (isSavingPost) return false;
+    async (
+      text: string,
+      imageAsset?: PickedImageAsset | null
+    ): Promise<boolean> => {
+      if (isSavingPost || !isLiveBackend) return false;
       setIsSavingPost(true);
       setPostActionError(null);
 
       try {
-        if (isLiveBackend) {
-          const { post } = await createPostApi({ text });
-          setPosts((prev) => [post, ...prev]);
-        } else {
-          const nowIso = new Date().toISOString();
-          const localPost: WallPost = {
-            _id: `demo-post-${Date.now()}`,
-            authorId: currentUser._id,
-            text,
-            mediaId: null,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          };
-          setPosts((prev) => [localPost, ...prev]);
+        let mediaId: string | undefined;
+        if (imageAsset) {
+          const { media } = await uploadMediaApi({
+            asset: imageAsset,
+            purpose: 'post',
+          });
+          mediaId = media._id;
         }
+
+        const payload = {
+          ...(text.trim() ? { text: text.trim() } : {}),
+          ...(mediaId ? { mediaId } : {}),
+        };
+        const { post } = await createPostApi(payload);
+        setPosts((prev) => [post, ...prev]);
         return true;
       } catch (err) {
         if (err instanceof ApiError) {
@@ -149,29 +141,20 @@ export function useMyProfile() {
         setIsSavingPost(false);
       }
     },
-    [isSavingPost, isLiveBackend, currentUser._id]
+    [isSavingPost, isLiveBackend]
   );
 
   const editPost = useCallback(
     async (postId: string, text: string): Promise<boolean> => {
-      if (isSavingPost) return false;
+      if (isSavingPost || !isLiveBackend) return false;
       setIsSavingPost(true);
       setPostActionError(null);
 
       try {
-        if (isLiveBackend) {
-          const { post } = await updatePostApi(postId, { text });
-          setPosts((prev) =>
-            prev.map((item) => (item._id === postId ? post : item))
-          );
-        } else {
-          const nowIso = new Date().toISOString();
-          setPosts((prev) =>
-            prev.map((item) =>
-              item._id === postId ? { ...item, text, updatedAt: nowIso } : item
-            )
-          );
-        }
+        const { post } = await updatePostApi(postId, { text });
+        setPosts((prev) =>
+          prev.map((item) => (item._id === postId ? post : item))
+        );
         return true;
       } catch (err) {
         if (err instanceof ApiError) {
@@ -189,11 +172,10 @@ export function useMyProfile() {
 
   const deletePost = useCallback(
     async (postId: string): Promise<boolean> => {
+      if (!isLiveBackend) return false;
       setPostActionError(null);
       try {
-        if (isLiveBackend) {
-          await deletePostApi(postId);
-        }
+        await deletePostApi(postId);
         setPosts((prev) => prev.filter((item) => item._id !== postId));
         return true;
       } catch (err) {
@@ -208,20 +190,64 @@ export function useMyProfile() {
     [isLiveBackend]
   );
 
+  const addGalleryPhoto = useCallback(
+    async (asset: PickedImageAsset): Promise<boolean> => {
+      if (isUpdatingPhoto || !isLiveBackend) return false;
+      setIsUpdatingPhoto(true);
+      setPhotoActionError(null);
+
+      try {
+        const { media } = await uploadMediaApi({
+          asset,
+          purpose: 'profile',
+        });
+        const { user: updatedUser } = await addMyPhotoApi(media._id);
+        setCurrentUser(updatedUser);
+        return true;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setPhotoActionError(err.message);
+        } else {
+          setPhotoActionError('Could not upload gallery photo. Try again.');
+        }
+        return false;
+      } finally {
+        setIsUpdatingPhoto(false);
+      }
+    },
+    [isUpdatingPhoto, isLiveBackend, setCurrentUser]
+  );
+
+  const removeGalleryPhoto = useCallback(
+    async (mediaId: string): Promise<boolean> => {
+      if (isUpdatingPhoto || !isLiveBackend || !user) return false;
+      setIsUpdatingPhoto(true);
+      setPhotoActionError(null);
+
+      try {
+        await deleteMyPhotoApi(mediaId);
+        setCurrentUser({
+          ...user,
+          photoIds: user.photoIds.filter((id) => id !== mediaId),
+        });
+        return true;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setPhotoActionError(err.message);
+        } else {
+          setPhotoActionError('Could not delete photo. Please try again.');
+        }
+        return false;
+      } finally {
+        setIsUpdatingPhoto(false);
+      }
+    },
+    [isUpdatingPhoto, isLiveBackend, user, setCurrentUser]
+  );
+
   const clearPostActionError = useCallback(() => {
     setPostActionError(null);
   }, []);
-
-  const updateLocalUser = useCallback(
-    (nextUser: PrivateUser) => {
-      if (user) {
-        setCurrentUser(nextUser);
-      } else {
-        setDemoUser(nextUser);
-      }
-    },
-    [user, setCurrentUser]
-  );
 
   const author = useMemo(
     () => ({
@@ -245,13 +271,16 @@ export function useMyProfile() {
     postsError,
     isSavingPost,
     postActionError,
+    isUpdatingPhoto,
+    photoActionError,
     clearPostActionError,
     refresh,
     retryPosts: () => loadPosts('initial'),
     createPost,
     editPost,
     deletePost,
-    updateLocalUser,
+    addGalleryPhoto,
+    removeGalleryPhoto,
     logout,
   };
 }

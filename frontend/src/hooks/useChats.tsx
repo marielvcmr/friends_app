@@ -2,178 +2,95 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import type { ChatMessage, ChatParticipant, ChatSummary } from '@/api';
+import { AppState } from 'react-native';
+import {
+  ApiError,
+  getChatMessagesApi,
+  listChatsApi,
+  markChatReadApi,
+  uploadMediaApi,
+  type ChatMessage,
+  type ChatParticipant,
+  type ChatSummary,
+  type PickedImageAsset,
+} from '@/api';
 import { useAuth } from '@/hooks/useAuth';
+import { useSocket } from '@/hooks/useSocket';
+import { env } from '@/utils/env';
+import { createUuid } from '@/utils/uuid';
 
-export const DEFAULT_DEMO_MAIN_USER: ChatParticipant = {
-  _id: 'demo-me',
-  username: 'alexrivera',
-  name: 'Alex',
-  lastName: 'Rivera',
-  avatarColor: 'purple',
-  avatarMediaId: null,
-};
-
-function minutesAgoIso(minutes: number): string {
-  return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+interface SocketSendAck {
+  ok: boolean;
+  message?: ChatMessage;
+  error?: {
+    code?: string;
+    message?: string;
+  };
 }
 
-function createInitialDemoData(mainUserId: string): {
-  chats: ChatSummary[];
-  messagesByChatId: Record<string, ChatMessage[]>;
-} {
-  const maya: ChatParticipant = {
-    _id: 'demo-peer-maya',
-    username: 'mayachen',
-    name: 'Maya',
-    lastName: 'Chen',
-    avatarColor: 'purple',
+function getChatSortTime(chat: ChatSummary): number {
+  const raw = chat.lastMessage?.createdAt ?? chat.updatedAt ?? '';
+  const ts = Date.parse(raw);
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
+function mergeMessagesChronological(
+  existing: ChatMessage[],
+  incoming: ChatMessage[]
+): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  const byClientId = new Map<string, string>();
+
+  const upsert = (msg: ChatMessage) => {
+    const normalized: ChatMessage = {
+      ...msg,
+      status: msg.status ?? 'sent',
+    };
+
+    if (normalized.clientMessageId && byClientId.has(normalized.clientMessageId)) {
+      const existingKey = byClientId.get(normalized.clientMessageId)!;
+      const prev = byId.get(existingKey);
+      // Prefer persisted message (non-local _id) over optimistic placeholder
+      const isIncomingPersisted = !normalized._id.startsWith('local-');
+      const isPrevPersisted = prev && !prev._id.startsWith('local-');
+
+      if (isIncomingPersisted || !isPrevPersisted) {
+        byId.delete(existingKey);
+        byId.set(normalized._id, {
+          ...prev,
+          ...normalized,
+          imageUri: normalized.imageUri ?? prev?.imageUri ?? null,
+        });
+        byClientId.set(normalized.clientMessageId, normalized._id);
+      }
+      return;
+    }
+
+    const prevById = byId.get(normalized._id);
+    byId.set(normalized._id, {
+      ...prevById,
+      ...normalized,
+      imageUri: normalized.imageUri ?? prevById?.imageUri ?? null,
+    });
+    if (normalized.clientMessageId) {
+      byClientId.set(normalized.clientMessageId, normalized._id);
+    }
   };
 
-  const lucas: ChatParticipant = {
-    _id: 'demo-peer-lucas',
-    username: 'lucasperez',
-    name: 'Lucas',
-    lastName: 'Perez',
-    avatarColor: 'magenta',
-  };
+  for (const m of existing) upsert(m);
+  for (const m of incoming) upsert(m);
 
-  const sofia: ChatParticipant = {
-    _id: 'demo-peer-sofia',
-    username: 'sofiagomez',
-    name: 'Sofia',
-    lastName: 'Gomez',
-    avatarColor: 'orange',
-  };
-
-  const mayaMessages: ChatMessage[] = [
-    {
-      _id: 'msg-m-1',
-      chatId: 'chat-maya',
-      senderId: maya._id,
-      type: 'text',
-      text: 'Hey! Saw we both love film photography and ramen.',
-      mediaId: null,
-      createdAt: minutesAgoIso(55),
-      status: 'sent',
-    },
-    {
-      _id: 'msg-m-2',
-      chatId: 'chat-maya',
-      senderId: mainUserId,
-      type: 'text',
-      text: 'Yes!! Have you tried the new spot downtown yet?',
-      mediaId: null,
-      createdAt: minutesAgoIso(40),
-      status: 'sent',
-    },
-    {
-      _id: 'msg-m-3',
-      chatId: 'chat-maya',
-      senderId: maya._id,
-      type: 'text',
-      text: 'Not yet! Want to check it out this Saturday afternoon?',
-      mediaId: null,
-      createdAt: minutesAgoIso(6),
-      status: 'sent',
-    },
-    {
-      _id: 'msg-m-4',
-      chatId: 'chat-maya',
-      senderId: maya._id,
-      type: 'text',
-      text: 'I can bring my 35mm camera too!',
-      mediaId: null,
-      createdAt: minutesAgoIso(4),
-      status: 'sent',
-    },
-  ];
-
-  const lucasMessages: ChatMessage[] = [
-    {
-      _id: 'msg-l-1',
-      chatId: 'chat-lucas',
-      senderId: mainUserId,
-      type: 'text',
-      text: 'How did the homemade pasta turn out?',
-      mediaId: null,
-      createdAt: minutesAgoIso(180),
-      status: 'sent',
-    },
-    {
-      _id: 'msg-l-2',
-      chatId: 'chat-lucas',
-      senderId: lucas._id,
-      type: 'text',
-      text: 'Way better than expected! Sending you the recipe tonight.',
-      mediaId: null,
-      createdAt: minutesAgoIso(95),
-      status: 'sent',
-    },
-  ];
-
-  const sofiaMessages: ChatMessage[] = [
-    {
-      _id: 'msg-s-1',
-      chatId: 'chat-sofia',
-      senderId: sofia._id,
-      type: 'text',
-      text: 'Thanks for the book recommendation earlier!',
-      mediaId: null,
-      createdAt: minutesAgoIso(60 * 30),
-      status: 'sent',
-    },
-    {
-      _id: 'msg-s-2',
-      chatId: 'chat-sofia',
-      senderId: mainUserId,
-      type: 'text',
-      text: 'Anytime, hope you enjoy it!',
-      mediaId: null,
-      createdAt: minutesAgoIso(60 * 28),
-      status: 'sent',
-    },
-  ];
-
-  const chats: ChatSummary[] = [
-    {
-      _id: 'chat-maya',
-      peer: maya,
-      lastMessage: mayaMessages[mayaMessages.length - 1],
-      unreadCount: 2,
-      canSend: true,
-      updatedAt: mayaMessages[mayaMessages.length - 1].createdAt,
-    },
-    {
-      _id: 'chat-lucas',
-      peer: lucas,
-      lastMessage: lucasMessages[lucasMessages.length - 1],
-      unreadCount: 1,
-      canSend: true,
-      updatedAt: lucasMessages[lucasMessages.length - 1].createdAt,
-    },
-    {
-      _id: 'chat-sofia',
-      peer: sofia,
-      lastMessage: sofiaMessages[sofiaMessages.length - 1],
-      unreadCount: 0,
-      canSend: false,
-      updatedAt: sofiaMessages[sofiaMessages.length - 1].createdAt,
-    },
-  ];
-
-  return {
-    chats,
-    messagesByChatId: {
-      'chat-maya': mayaMessages,
-      'chat-lucas': lucasMessages,
-      'chat-sofia': sofiaMessages,
-    },
-  };
+  return Array.from(byId.values()).sort((a, b) => {
+    const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    if (diff !== 0) return diff;
+    return a._id.localeCompare(b._id);
+  });
 }
 
 interface ChatsContextValue {
@@ -182,20 +99,47 @@ interface ChatsContextValue {
   filteredChats: ChatSummary[];
   searchQuery: string;
   setSearchQuery: (query: string) => void;
+  isLoadingChats: boolean;
+  isRefreshingChats: boolean;
+  chatsError: string | null;
+  refreshChats: (silent?: boolean) => Promise<void>;
   getChatById: (chatId: string) => ChatSummary | undefined;
   getMessages: (chatId: string) => ChatMessage[];
-  markAsRead: (chatId: string) => void;
-  sendMessage: (
+  isLoadingMessages: (chatId: string) => boolean;
+  hasMoreMessages: (chatId: string) => boolean;
+  loadChatMessages: (chatId: string) => Promise<void>;
+  loadOlderMessages: (chatId: string) => Promise<void>;
+  markAsRead: (chatId: string, explicitMessageId?: string) => Promise<void>;
+  sendTextMessage: (
     chatId: string,
-    senderId: string,
     text: string
-  ) => ChatMessage | null;
+  ) => Promise<{ ok: boolean; error?: string }>;
+  sendImageMessage: (
+    chatId: string,
+    asset: PickedImageAsset
+  ) => Promise<{ ok: boolean; error?: string }>;
+  retryMessage: (
+    message: ChatMessage
+  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const ChatsContext = createContext<ChatsContextValue | undefined>(undefined);
 
+const EMPTY_MAIN_USER: ChatParticipant = {
+  _id: '',
+  username: '',
+  name: '',
+  lastName: '',
+  avatarColor: 'purple',
+  avatarMediaId: null,
+};
+
 export function ChatsProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, token, isAuthenticated } = useAuth();
+  const { socket, setUnreadChatsCount } = useSocket();
+  const isLiveBackend = Boolean(
+    env.isBackendConfigured && isAuthenticated && token && user
+  );
 
   const mainUser = useMemo<ChatParticipant>(() => {
     if (user) {
@@ -208,19 +152,559 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
         avatarMediaId: user.avatarMediaId,
       };
     }
-    return DEFAULT_DEMO_MAIN_USER;
+    return EMPTY_MAIN_USER;
   }, [user]);
 
-  const initial = useMemo(
-    () => createInitialDemoData(mainUser._id),
-    [mainUser._id]
-  );
-
-  const [chats, setChats] = useState<ChatSummary[]>(initial.chats);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
   const [messagesByChatId, setMessagesByChatId] = useState<
     Record<string, ChatMessage[]>
-  >(initial.messagesByChatId);
+  >({});
+  const [nextCursorByChatId, setNextCursorByChatId] = useState<
+    Record<string, string | null>
+  >({});
+  const [loadingMessagesByChatId, setLoadingMessagesByChatId] = useState<
+    Record<string, boolean>
+  >({});
   const [searchQuery, setSearchQuery] = useState('');
+  const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isRefreshingChats, setIsRefreshingChats] = useState(false);
+  const [chatsError, setChatsError] = useState<string | null>(null);
+
+  const messagesRef = useRef(messagesByChatId);
+  messagesRef.current = messagesByChatId;
+
+  const refreshChats = useCallback(
+    async (silent = false) => {
+      if (!isLiveBackend) {
+        setChats([]);
+        setMessagesByChatId({});
+        setNextCursorByChatId({});
+        setChatsError(null);
+        setIsLoadingChats(false);
+        setIsRefreshingChats(false);
+        return;
+      }
+
+      if (!silent) {
+        setIsRefreshingChats(true);
+      }
+      setChatsError(null);
+
+      try {
+        const response = await listChatsApi(1, 50);
+        const normalized = response.data.map((chat) => ({
+          ...chat,
+          updatedAt: chat.lastMessage?.createdAt ?? chat.updatedAt ?? '',
+        }));
+        setChats(normalized);
+        setUnreadChatsCount(
+          typeof response.unreadChatCount === 'number'
+            ? response.unreadChatCount
+            : normalized.filter((c) => c.unreadCount > 0).length
+        );
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setChatsError(err.message);
+        } else {
+          setChatsError('Could not load conversations. Pull to try again.');
+        }
+      } finally {
+        setIsLoadingChats(false);
+        setIsRefreshingChats(false);
+      }
+    },
+    [isLiveBackend, setUnreadChatsCount]
+  );
+
+  // Initial load & cleanup on logout
+  useEffect(() => {
+    if (!isLiveBackend) {
+      setChats([]);
+      setMessagesByChatId({});
+      setNextCursorByChatId({});
+      setLoadingMessagesByChatId({});
+      setChatsError(null);
+      setIsLoadingChats(false);
+      return;
+    }
+
+    setIsLoadingChats(true);
+    void refreshChats(true);
+  }, [isLiveBackend, refreshChats]);
+
+  // Real-time Socket.IO listeners
+  useEffect(() => {
+    if (!socket || !isLiveBackend) return;
+
+    const handleMessageNew = (incoming: ChatMessage) => {
+      const persisted: ChatMessage = { ...incoming, status: 'sent' };
+
+      setMessagesByChatId((prev) => ({
+        ...prev,
+        [persisted.chatId]: mergeMessagesChronological(
+          prev[persisted.chatId] ?? [],
+          [persisted]
+        ),
+      }));
+
+      setChats((prev) => {
+        const exists = prev.some((c) => c._id === persisted.chatId);
+        if (!exists) return prev;
+        const isOwn = persisted.senderId === mainUser._id;
+        const next = prev.map((chat) =>
+          chat._id === persisted.chatId
+            ? {
+                ...chat,
+                lastMessage: persisted,
+                updatedAt: persisted.createdAt,
+                unreadCount: isOwn ? chat.unreadCount : chat.unreadCount + 1,
+              }
+            : chat
+        );
+        return next.sort((a, b) => getChatSortTime(b) - getChatSortTime(a));
+      });
+    };
+
+    const handleChatUpdated = () => {
+      void refreshChats(true);
+    };
+
+    const handleFriendshipUpdated = () => {
+      void refreshChats(true);
+    };
+
+    const handleReconnect = () => {
+      void refreshChats(true);
+    };
+
+    socket.on('message:new', handleMessageNew);
+    socket.on('chat:updated', handleChatUpdated);
+    socket.on('chat:read', handleChatUpdated);
+    socket.on('friendship:updated', handleFriendshipUpdated);
+    socket.on('connect', handleReconnect);
+
+    return () => {
+      socket.off('message:new', handleMessageNew);
+      socket.off('chat:updated', handleChatUpdated);
+      socket.off('chat:read', handleChatUpdated);
+      socket.off('friendship:updated', handleFriendshipUpdated);
+      socket.off('connect', handleReconnect);
+    };
+  }, [socket, isLiveBackend, mainUser._id, refreshChats]);
+
+  // Refresh when app returns to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && isLiveBackend) {
+        void refreshChats(true);
+      }
+    });
+    return () => sub.remove();
+  }, [isLiveBackend, refreshChats]);
+
+  const loadChatMessages = useCallback(
+    async (chatId: string) => {
+      if (!isLiveBackend || !chatId) return;
+
+      setLoadingMessagesByChatId((prev) => ({ ...prev, [chatId]: true }));
+      try {
+        const res = await getChatMessagesApi(chatId, undefined, 30);
+        // Backend returns newest-first; merge sorts chronologically
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [chatId]: mergeMessagesChronological(prev[chatId] ?? [], res.data),
+        }));
+        setNextCursorByChatId((prev) => ({
+          ...prev,
+          [chatId]: res.nextCursor,
+        }));
+      } catch {
+        // Keep any existing messages visible
+      } finally {
+        setLoadingMessagesByChatId((prev) => ({ ...prev, [chatId]: false }));
+      }
+    },
+    [isLiveBackend]
+  );
+
+  const loadOlderMessages = useCallback(
+    async (chatId: string) => {
+      if (!isLiveBackend || !chatId) return;
+      const cursor = nextCursorByChatId[chatId];
+      if (!cursor || loadingMessagesByChatId[chatId]) return;
+
+      setLoadingMessagesByChatId((prev) => ({ ...prev, [chatId]: true }));
+      try {
+        const res = await getChatMessagesApi(chatId, cursor, 30);
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [chatId]: mergeMessagesChronological(prev[chatId] ?? [], res.data),
+        }));
+        setNextCursorByChatId((prev) => ({
+          ...prev,
+          [chatId]: res.nextCursor,
+        }));
+      } finally {
+        setLoadingMessagesByChatId((prev) => ({ ...prev, [chatId]: false }));
+      }
+    },
+    [isLiveBackend, nextCursorByChatId, loadingMessagesByChatId]
+  );
+
+  const markAsRead = useCallback(
+    async (chatId: string, explicitMessageId?: string) => {
+      if (!chatId) return;
+
+      setChats((prev) => {
+        const next = prev.map((chat) =>
+          chat._id === chatId && chat.unreadCount > 0
+            ? { ...chat, unreadCount: 0 }
+            : chat
+        );
+        setUnreadChatsCount(next.filter((c) => c.unreadCount > 0).length);
+        return next;
+      });
+
+      if (!isLiveBackend) return;
+
+      const list = messagesRef.current[chatId] ?? [];
+      const latestPersisted = [...list]
+        .reverse()
+        .find((m) => !m._id.startsWith('local-'));
+      const targetId = explicitMessageId ?? latestPersisted?._id;
+      if (!targetId || targetId.startsWith('local-')) return;
+
+      try {
+        await markChatReadApi(chatId, targetId);
+      } catch {
+        // Non-blocking read marker update
+      }
+    },
+    [isLiveBackend, setUnreadChatsCount]
+  );
+
+  const emitSocketSend = useCallback(
+    (
+      payload:
+        | {
+            chatId: string;
+            clientMessageId: string;
+            type: 'text';
+            text: string;
+          }
+        | {
+            chatId: string;
+            clientMessageId: string;
+            type: 'image';
+            mediaId: string;
+          }
+    ): Promise<SocketSendAck> => {
+      return new Promise((resolve) => {
+        if (!socket || !socket.connected) {
+          resolve({
+            ok: false,
+            error: {
+              code: 'SOCKET_DISCONNECTED',
+              message:
+                'Realtime chat connection is not active yet. Check your connection and try again.',
+            },
+          });
+          return;
+        }
+
+        const timer = setTimeout(() => {
+          resolve({
+            ok: false,
+            error: {
+              code: 'TIMEOUT',
+              message: 'Message timed out. Tap to retry.',
+            },
+          });
+        }, 15000);
+
+        socket.emit('message:send', payload, (ack: SocketSendAck) => {
+          clearTimeout(timer);
+          resolve(
+            ack ?? {
+              ok: false,
+              error: { code: 'UNKNOWN', message: 'Could not send message.' },
+            }
+          );
+        });
+      });
+    },
+    [socket]
+  );
+
+  const sendTextMessage = useCallback(
+    async (
+      chatId: string,
+      rawText: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const trimmed = rawText.trim();
+      if (!trimmed || !chatId || !mainUser._id) {
+        return { ok: false };
+      }
+
+      const clientMessageId = createUuid();
+      const optimistic: ChatMessage = {
+        _id: `local-${clientMessageId}`,
+        chatId,
+        senderId: mainUser._id,
+        clientMessageId,
+        type: 'text',
+        text: trimmed,
+        mediaId: null,
+        createdAt: new Date().toISOString(),
+        status: 'sending',
+      };
+
+      setMessagesByChatId((prev) => ({
+        ...prev,
+        [chatId]: mergeMessagesChronological(prev[chatId] ?? [], [optimistic]),
+      }));
+
+      const ack = await emitSocketSend({
+        chatId,
+        clientMessageId,
+        type: 'text',
+        text: trimmed,
+      });
+
+      if (ack.ok && ack.message) {
+        const persisted: ChatMessage = { ...ack.message, status: 'sent' };
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [chatId]: mergeMessagesChronological(prev[chatId] ?? [], [persisted]),
+        }));
+        setChats((prev) => {
+          const next = prev.map((c) =>
+            c._id === chatId
+              ? {
+                  ...c,
+                  lastMessage: persisted,
+                  updatedAt: persisted.createdAt,
+                }
+              : c
+          );
+          return next.sort((a, b) => getChatSortTime(b) - getChatSortTime(a));
+        });
+        return { ok: true };
+      }
+
+      setMessagesByChatId((prev) => ({
+        ...prev,
+        [chatId]: (prev[chatId] ?? []).map((m) =>
+          m.clientMessageId === clientMessageId ? { ...m, status: 'failed' } : m
+        ),
+      }));
+      return {
+        ok: false,
+        error: ack.error?.message ?? 'Could not send message.',
+      };
+    },
+    [mainUser._id, emitSocketSend]
+  );
+
+  const sendImageMessage = useCallback(
+    async (
+      chatId: string,
+      asset: PickedImageAsset
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!chatId || !mainUser._id) return { ok: false };
+
+      const clientMessageId = createUuid();
+      const optimistic: ChatMessage = {
+        _id: `local-${clientMessageId}`,
+        chatId,
+        senderId: mainUser._id,
+        clientMessageId,
+        type: 'image',
+        text: null,
+        mediaId: null,
+        imageUri: asset.uri,
+        createdAt: new Date().toISOString(),
+        status: 'sending',
+      };
+
+      setMessagesByChatId((prev) => ({
+        ...prev,
+        [chatId]: mergeMessagesChronological(prev[chatId] ?? [], [optimistic]),
+      }));
+
+      try {
+        const { media } = await uploadMediaApi({
+          asset,
+          purpose: 'chat',
+          chatId,
+        });
+
+        // Attach staged mediaId to optimistic message so retry can reuse it
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [chatId]: (prev[chatId] ?? []).map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, mediaId: media._id }
+              : m
+          ),
+        }));
+
+        const ack = await emitSocketSend({
+          chatId,
+          clientMessageId,
+          type: 'image',
+          mediaId: media._id,
+        });
+
+        if (ack.ok && ack.message) {
+          const persisted: ChatMessage = {
+            ...ack.message,
+            imageUri: asset.uri,
+            status: 'sent',
+          };
+          setMessagesByChatId((prev) => ({
+            ...prev,
+            [chatId]: mergeMessagesChronological(prev[chatId] ?? [], [
+              persisted,
+            ]),
+          }));
+          setChats((prev) => {
+            const next = prev.map((c) =>
+              c._id === chatId
+                ? {
+                    ...c,
+                    lastMessage: persisted,
+                    updatedAt: persisted.createdAt,
+                  }
+                : c
+            );
+            return next.sort((a, b) => getChatSortTime(b) - getChatSortTime(a));
+          });
+          return { ok: true };
+        }
+
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [chatId]: (prev[chatId] ?? []).map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, status: 'failed' }
+              : m
+          ),
+        }));
+        return {
+          ok: false,
+          error: ack.error?.message ?? 'Could not send photo.',
+        };
+      } catch (err) {
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [chatId]: (prev[chatId] ?? []).map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, status: 'failed' }
+              : m
+          ),
+        }));
+        return {
+          ok: false,
+          error:
+            err instanceof ApiError
+              ? err.message
+              : 'Could not upload image. Please try again.',
+        };
+      }
+    },
+    [mainUser._id, emitSocketSend]
+  );
+
+  const retryMessage = useCallback(
+    async (message: ChatMessage): Promise<{ ok: boolean; error?: string }> => {
+      const clientMessageId = message.clientMessageId ?? createUuid();
+
+      setMessagesByChatId((prev) => ({
+        ...prev,
+        [message.chatId]: (prev[message.chatId] ?? []).map((m) =>
+          m._id === message._id
+            ? { ...m, clientMessageId, status: 'sending' }
+            : m
+        ),
+      }));
+
+      let ack: SocketSendAck;
+      if (message.type === 'image') {
+        let mediaId = message.mediaId;
+        if (!mediaId && message.imageUri) {
+          try {
+            const { media } = await uploadMediaApi({
+              asset: { uri: message.imageUri },
+              purpose: 'chat',
+              chatId: message.chatId,
+            });
+            mediaId = media._id;
+          } catch (err) {
+            setMessagesByChatId((prev) => ({
+              ...prev,
+              [message.chatId]: (prev[message.chatId] ?? []).map((m) =>
+                m._id === message._id ? { ...m, status: 'failed' } : m
+              ),
+            }));
+            return {
+              ok: false,
+              error:
+                err instanceof ApiError
+                  ? err.message
+                  : 'Image upload failed again.',
+            };
+          }
+        }
+
+        if (!mediaId) {
+          return { ok: false, error: 'Image is no longer available to retry.' };
+        }
+
+        ack = await emitSocketSend({
+          chatId: message.chatId,
+          clientMessageId,
+          type: 'image',
+          mediaId,
+        });
+      } else {
+        ack = await emitSocketSend({
+          chatId: message.chatId,
+          clientMessageId,
+          type: 'text',
+          text: message.text ?? '',
+        });
+      }
+
+      if (ack.ok && ack.message) {
+        const persisted: ChatMessage = {
+          ...ack.message,
+          imageUri: message.imageUri ?? null,
+          status: 'sent',
+        };
+        setMessagesByChatId((prev) => ({
+          ...prev,
+          [message.chatId]: mergeMessagesChronological(
+            prev[message.chatId] ?? [],
+            [persisted]
+          ),
+        }));
+        return { ok: true };
+      }
+
+      setMessagesByChatId((prev) => ({
+        ...prev,
+        [message.chatId]: (prev[message.chatId] ?? []).map((m) =>
+          m._id === message._id ? { ...m, status: 'failed' } : m
+        ),
+      }));
+      return {
+        ok: false,
+        error: ack.error?.message ?? 'Could not resend message.',
+      };
+    },
+    [emitSocketSend]
+  );
 
   const filteredChats = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -246,57 +730,14 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     [messagesByChatId]
   );
 
-  const markAsRead = useCallback((chatId: string) => {
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat._id === chatId && chat.unreadCount > 0
-          ? { ...chat, unreadCount: 0 }
-          : chat
-      )
-    );
-  }, []);
+  const isLoadingMessages = useCallback(
+    (chatId: string) => Boolean(loadingMessagesByChatId[chatId]),
+    [loadingMessagesByChatId]
+  );
 
-  const sendMessage = useCallback(
-    (chatId: string, senderId: string, rawText: string): ChatMessage | null => {
-      const trimmed = rawText.trim();
-      if (!trimmed) return null;
-
-      const newMessage: ChatMessage = {
-        _id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        chatId,
-        senderId,
-        clientMessageId: `cid-${Date.now()}`,
-        type: 'text',
-        text: trimmed,
-        mediaId: null,
-        createdAt: new Date().toISOString(),
-        status: 'sent',
-      };
-
-      setMessagesByChatId((prev) => ({
-        ...prev,
-        [chatId]: [...(prev[chatId] ?? []), newMessage],
-      }));
-
-      setChats((prev) => {
-        const updated = prev.map((chat) =>
-          chat._id === chatId
-            ? {
-                ...chat,
-                lastMessage: newMessage,
-                updatedAt: newMessage.createdAt,
-                unreadCount: 0,
-              }
-            : chat
-        );
-        return [...updated].sort(
-          (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
-        );
-      });
-
-      return newMessage;
-    },
-    []
+  const hasMoreMessages = useCallback(
+    (chatId: string) => Boolean(nextCursorByChatId[chatId]),
+    [nextCursorByChatId]
   );
 
   const value = useMemo<ChatsContextValue>(
@@ -306,20 +747,40 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       filteredChats,
       searchQuery,
       setSearchQuery,
+      isLoadingChats,
+      isRefreshingChats,
+      chatsError,
+      refreshChats,
       getChatById,
       getMessages,
+      isLoadingMessages,
+      hasMoreMessages,
+      loadChatMessages,
+      loadOlderMessages,
       markAsRead,
-      sendMessage,
+      sendTextMessage,
+      sendImageMessage,
+      retryMessage,
     }),
     [
       mainUser,
       chats,
       filteredChats,
       searchQuery,
+      isLoadingChats,
+      isRefreshingChats,
+      chatsError,
+      refreshChats,
       getChatById,
       getMessages,
+      isLoadingMessages,
+      hasMoreMessages,
+      loadChatMessages,
+      loadOlderMessages,
       markAsRead,
-      sendMessage,
+      sendTextMessage,
+      sendImageMessage,
+      retryMessage,
     ]
   );
 

@@ -77,7 +77,10 @@ export async function apiRequest<T>(
     ...headers,
   };
 
-  if (body !== undefined) {
+  const isFormData =
+    typeof FormData !== 'undefined' && body instanceof FormData;
+
+  if (body !== undefined && !isFormData) {
     requestHeaders['Content-Type'] = 'application/json';
   }
 
@@ -96,7 +99,12 @@ export async function apiRequest<T>(
     response = await fetch(url, {
       method,
       headers: requestHeaders,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body:
+        body === undefined
+          ? undefined
+          : isFormData
+            ? (body as FormData)
+            : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch (error) {

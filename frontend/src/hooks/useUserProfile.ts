@@ -13,68 +13,14 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { env } from '@/utils/env';
 
-function hoursAgoIso(hours: number): string {
-  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-}
-
-function createDemoProfile(userId: string): {
-  profile: UserProfileDetail;
-  posts: WallPost[];
-} {
-  const isLucas = userId === 'demo-peer-lucas';
-  const profile: UserProfileDetail = isLucas
-    ? {
-        _id: userId,
-        username: 'lucasperez',
-        name: 'Lucas',
-        lastName: 'Perez',
-        age: 26,
-        bio: 'Building side projects by day, climbing and cooking pasta from scratch by night.',
-        interests: ['tech', 'cooking', 'fitness', 'travel', 'movies'],
-        avatarMediaId: null,
-        avatarColor: 'magenta',
-        relationshipStatus: 'accepted',
-        commonInterests: ['tech', 'travel'],
-        photoIds: [],
-        friendshipId: 'demo-friend-lucas',
-      }
-    : {
-        _id: userId,
-        username: 'mayachen',
-        name: 'Maya',
-        lastName: 'Chen',
-        age: 24,
-        bio: 'Weekend film photographer, indie concert hunter, and always down to try new ramen spots.',
-        interests: ['music', 'photography', 'travel', 'food', 'art'],
-        avatarMediaId: null,
-        avatarColor: 'purple',
-        relationshipStatus: 'accepted',
-        commonInterests: ['music', 'photography', 'travel'],
-        photoIds: [],
-        friendshipId: 'demo-friend-maya',
-      };
-
-  const posts: WallPost[] = [
-    {
-      _id: `${userId}-post-1`,
-      authorId: userId,
-      text: 'Just finished a long afternoon walk with the 35mm camera. Golden hour never misses.',
-      mediaId: null,
-      createdAt: hoursAgoIso(3),
-      updatedAt: hoursAgoIso(3),
-    },
-    {
-      _id: `${userId}-post-2`,
-      authorId: userId,
-      text: 'Looking for concert buddies this weekend — drop a message if you are going!',
-      mediaId: null,
-      createdAt: hoursAgoIso(22),
-      updatedAt: hoursAgoIso(22),
-    },
-  ];
-
-  return { profile, posts };
-}
+const EMPTY_MAIN_USER: ChatParticipant = {
+  _id: '',
+  username: '',
+  name: '',
+  lastName: '',
+  avatarColor: 'purple',
+  avatarMediaId: null,
+};
 
 export function useUserProfile(userId: string) {
   const { user, token } = useAuth();
@@ -101,14 +47,7 @@ export function useUserProfile(userId: string) {
         avatarMediaId: user.avatarMediaId,
       };
     }
-    return {
-      _id: 'demo-me',
-      username: 'alexrivera',
-      name: 'Alex',
-      lastName: 'Rivera',
-      avatarColor: 'purple',
-      avatarMediaId: null,
-    };
+    return EMPTY_MAIN_USER;
   }, [user]);
 
   const loadPosts = useCallback(
@@ -134,21 +73,11 @@ export function useUserProfile(userId: string) {
 
   const loadProfile = useCallback(
     async (refreshing = false) => {
-      if (!userId) {
+      if (!userId || !isLiveBackend) {
         setProfile(null);
         setPosts([]);
         setIsLoading(false);
-        setError('Missing user id.');
-        return;
-      }
-
-      if (!isLiveBackend) {
-        const demo = createDemoProfile(userId);
-        setProfile(demo.profile);
-        setPosts(demo.posts);
-        setIsLoading(false);
-        setIsRefreshing(false);
-        setError(null);
+        setError(!userId ? 'Missing user id.' : 'Please log in to view profiles.');
         return;
       }
 
@@ -189,7 +118,7 @@ export function useUserProfile(userId: string) {
   );
 
   useEffect(() => {
-    loadProfile(false);
+    void loadProfile(false);
   }, [loadProfile]);
 
   const refresh = useCallback(async () => {
@@ -203,27 +132,21 @@ export function useUserProfile(userId: string) {
   }, [profile, loadPosts]);
 
   const addFriend = useCallback(async () => {
-    if (!profile || isMutating) return;
+    if (!profile || !isLiveBackend || isMutating) return;
     setIsMutating(true);
     setActionError(null);
 
     try {
-      if (isLiveBackend) {
-        const { friendship } = await sendFriendRequestApi(profile._id);
-        setProfile((prev) =>
-          prev
-            ? {
-                ...prev,
-                relationshipStatus: 'pending_sent',
-                friendshipId: friendship._id,
-              }
-            : prev
-        );
-      } else {
-        setProfile((prev) =>
-          prev ? { ...prev, relationshipStatus: 'pending_sent' } : prev
-        );
-      }
+      const { friendship } = await sendFriendRequestApi(profile._id);
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              relationshipStatus: 'pending_sent',
+              friendshipId: friendship._id,
+            }
+          : prev
+      );
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.message);
@@ -236,14 +159,12 @@ export function useUserProfile(userId: string) {
   }, [profile, isMutating, isLiveBackend]);
 
   const cancelRequest = useCallback(async () => {
-    if (!profile || !profile.friendshipId || isMutating) return;
+    if (!profile || !profile.friendshipId || !isLiveBackend || isMutating) return;
     setIsMutating(true);
     setActionError(null);
 
     try {
-      if (isLiveBackend) {
-        await updateFriendshipApi(profile.friendshipId, 'cancel');
-      }
+      await updateFriendshipApi(profile.friendshipId, 'cancel');
       setProfile((prev) =>
         prev
           ? {
@@ -265,19 +186,13 @@ export function useUserProfile(userId: string) {
   }, [profile, isMutating, isLiveBackend]);
 
   const acceptRequest = useCallback(async () => {
-    if (!profile || !profile.friendshipId || isMutating) return;
+    if (!profile || !profile.friendshipId || !isLiveBackend || isMutating) return;
     setIsMutating(true);
     setActionError(null);
 
     try {
-      if (isLiveBackend) {
-        await updateFriendshipApi(profile.friendshipId, 'accept');
-        await loadProfile(true);
-      } else {
-        setProfile((prev) =>
-          prev ? { ...prev, relationshipStatus: 'accepted' } : prev
-        );
-      }
+      await updateFriendshipApi(profile.friendshipId, 'accept');
+      await loadProfile(true);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.message);
@@ -290,14 +205,12 @@ export function useUserProfile(userId: string) {
   }, [profile, isMutating, isLiveBackend, loadProfile]);
 
   const rejectRequest = useCallback(async () => {
-    if (!profile || !profile.friendshipId || isMutating) return;
+    if (!profile || !profile.friendshipId || !isLiveBackend || isMutating) return;
     setIsMutating(true);
     setActionError(null);
 
     try {
-      if (isLiveBackend) {
-        await updateFriendshipApi(profile.friendshipId, 'reject');
-      }
+      await updateFriendshipApi(profile.friendshipId, 'reject');
       setProfile((prev) =>
         prev
           ? {
@@ -319,14 +232,14 @@ export function useUserProfile(userId: string) {
   }, [profile, isMutating, isLiveBackend]);
 
   const removeFriend = useCallback(async (): Promise<boolean> => {
-    if (!profile || !profile.friendshipId || isMutating) return false;
+    if (!profile || !profile.friendshipId || !isLiveBackend || isMutating) {
+      return false;
+    }
     setIsMutating(true);
     setActionError(null);
 
     try {
-      if (isLiveBackend) {
-        await updateFriendshipApi(profile.friendshipId, 'remove');
-      }
+      await updateFriendshipApi(profile.friendshipId, 'remove');
       setProfile((prev) =>
         prev
           ? {
@@ -356,17 +269,7 @@ export function useUserProfile(userId: string) {
     chatId: string;
     canSend: boolean;
   } | null> => {
-    if (!profile) return null;
-
-    if (!isLiveBackend) {
-      if (profile._id === 'demo-peer-maya') {
-        return { chatId: 'chat-maya', canSend: true };
-      }
-      if (profile._id === 'demo-peer-lucas') {
-        return { chatId: 'chat-lucas', canSend: true };
-      }
-      return { chatId: `chat-${profile._id}`, canSend: true };
-    }
+    if (!profile || !isLiveBackend) return null;
 
     try {
       const chatsResponse = await listChatsApi(1, 50);

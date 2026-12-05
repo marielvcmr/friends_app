@@ -9,59 +9,24 @@ import {
   type FriendshipItem,
 } from '@/api';
 import { useAuth } from '@/hooks/useAuth';
+import { useSocket } from '@/hooks/useSocket';
 import { env } from '@/utils/env';
 
-function createDemoFriends(): FriendshipItem[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      _id: 'demo-friend-maya',
-      requesterId: 'demo-me',
-      recipientId: 'demo-peer-maya',
-      status: 'accepted',
-      updatedAt: now,
-      commonInterests: ['music', 'photography', 'travel'],
-      peer: {
-        _id: 'demo-peer-maya',
-        username: 'mayachen',
-        name: 'Maya',
-        lastName: 'Chen',
-        age: 24,
-        bio: 'Weekend film photographer, indie concert hunter, and ramen enthusiast.',
-        interests: ['music', 'photography', 'travel', 'food', 'art'],
-        avatarMediaId: null,
-        avatarColor: 'purple',
-      },
-    },
-    {
-      _id: 'demo-friend-lucas',
-      requesterId: 'demo-peer-lucas',
-      recipientId: 'demo-me',
-      status: 'accepted',
-      updatedAt: now,
-      commonInterests: ['tech', 'travel'],
-      peer: {
-        _id: 'demo-peer-lucas',
-        username: 'lucasperez',
-        name: 'Lucas',
-        lastName: 'Perez',
-        age: 26,
-        bio: 'Building side projects by day, climbing and cooking pasta by night.',
-        interests: ['tech', 'cooking', 'fitness', 'travel', 'movies'],
-        avatarMediaId: null,
-        avatarColor: 'magenta',
-      },
-    },
-  ];
-}
+const EMPTY_MAIN_USER: ChatParticipant = {
+  _id: '',
+  username: '',
+  name: '',
+  lastName: '',
+  avatarColor: 'purple',
+  avatarMediaId: null,
+};
 
 export function useFriends() {
   const { user, token } = useAuth();
+  const { socket } = useSocket();
   const isLiveBackend = Boolean(env.isBackendConfigured && token);
 
-  const [friends, setFriends] = useState<FriendshipItem[]>(() =>
-    isLiveBackend ? [] : createDemoFriends()
-  );
+  const [friends, setFriends] = useState<FriendshipItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(isLiveBackend);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -80,19 +45,13 @@ export function useFriends() {
         avatarMediaId: user.avatarMediaId,
       };
     }
-    return {
-      _id: 'demo-me',
-      username: 'alexrivera',
-      name: 'Alex',
-      lastName: 'Rivera',
-      avatarColor: 'purple',
-      avatarMediaId: null,
-    };
+    return EMPTY_MAIN_USER;
   }, [user]);
 
   const fetchFriends = useCallback(
     async (mode: 'initial' | 'refresh' | 'silent' = 'initial') => {
       if (!isLiveBackend) {
+        setFriends([]);
         setIsLoading(false);
         setIsRefreshing(false);
         return;
@@ -127,20 +86,27 @@ export function useFriends() {
   );
 
   useEffect(() => {
-    if (isLiveBackend) {
-      fetchFriends('initial');
-    } else {
-      setIsLoading(false);
-    }
-  }, [isLiveBackend, fetchFriends]);
+    void fetchFriends('initial');
+  }, [fetchFriends]);
 
   useFocusEffect(
     useCallback(() => {
       if (isLiveBackend) {
-        fetchFriends('silent');
+        void fetchFriends('silent');
       }
     }, [isLiveBackend, fetchFriends])
   );
+
+  useEffect(() => {
+    if (!socket || !isLiveBackend) return;
+    const handleUpdate = () => {
+      void fetchFriends('silent');
+    };
+    socket.on('friendship:updated', handleUpdate);
+    return () => {
+      socket.off('friendship:updated', handleUpdate);
+    };
+  }, [socket, isLiveBackend, fetchFriends]);
 
   const filteredFriends = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -163,15 +129,13 @@ export function useFriends() {
 
   const removeFriend = useCallback(
     async (friendship: FriendshipItem): Promise<boolean> => {
-      if (removingIds[friendship._id]) return false;
+      if (!isLiveBackend || removingIds[friendship._id]) return false;
 
       setActionError(null);
       setRemovingIds((prev) => ({ ...prev, [friendship._id]: true }));
 
       try {
-        if (isLiveBackend) {
-          await updateFriendshipApi(friendship._id, 'remove');
-        }
+        await updateFriendshipApi(friendship._id, 'remove');
         setFriends((prev) => prev.filter((item) => item._id !== friendship._id));
         return true;
       } catch (err) {
@@ -189,16 +153,10 @@ export function useFriends() {
   );
 
   const resolveChatForPeer = useCallback(
-    async (peerId: string): Promise<{ chatId: string; canSend: boolean } | null> => {
-      if (!isLiveBackend) {
-        if (peerId === 'demo-peer-maya') {
-          return { chatId: 'chat-maya', canSend: true };
-        }
-        if (peerId === 'demo-peer-lucas') {
-          return { chatId: 'chat-lucas', canSend: true };
-        }
-        return { chatId: `chat-${peerId}`, canSend: true };
-      }
+    async (
+      peerId: string
+    ): Promise<{ chatId: string; canSend: boolean } | null> => {
+      if (!isLiveBackend) return null;
 
       try {
         const chatsResponse = await listChatsApi(1, 50);
@@ -209,7 +167,7 @@ export function useFriends() {
           return { chatId: match._id, canSend: match.canSend };
         }
       } catch {
-        // Fallback below if chats list cannot be fetched right now.
+        // Ignore lookup error
       }
       return null;
     },
