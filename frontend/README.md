@@ -35,9 +35,8 @@ frontend/
         requests.tsx
         chats/
           _layout.tsx         Stack interno de chats (lista <-> conversación)
-          index.tsx           Pantalla lista de chats (ChatsScreen)
-          userChatScreen.tsx
-        friends.tsx
+          index.tsx           Pantalla lista de chats y amigos sin conversación (ChatsScreen)
+          userChatScreen.tsx  Conversación individual con menú ⋮ (perfil, vaciar chat, eliminar amistad)
         profile.tsx
       users/
         [id].tsx
@@ -204,7 +203,7 @@ Tipografía sans (sistema al inicio), títulos 26–30 bold, cuerpo 14–16, met
 
 Touch targets >=48dp, contraste y etiquetas accesibles; swipe siempre tiene alternativa por botón.
 
-Cinco tabs Explore / Requests / Chats / Friends / Profile. Modo claro inicialmente. No implementar presencia online ni typing indicators en MVP; no mostrar estados online simulados. Los indicadores visuales de referencia que sugieran presencia deben omitirse hasta implementar esa funcionalidad en backend.
+Cuatro tabs Explore / Requests / Chats / Profile (la gestión de amigos —buscar nuevos chats vacíos, ver perfil y cancelar amistad— vive integrada en Chats). Modo claro inicialmente. No implementar presencia online ni typing indicators en MVP; no mostrar estados online simulados. Los indicadores visuales de referencia que sugieran presencia deben omitirse hasta implementar esa funcionalidad en backend.
 
 ## Integración y orden
 

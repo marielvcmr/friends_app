@@ -12,12 +12,44 @@ async function hasActiveSession(socket) {
   return Boolean(await User.exists({ _id: socket.data.userId, deletingAt: null }));
 }
 
+function isSameHostOrigin(origin, hostHeader) {
+  if (typeof origin !== 'string' || typeof hostHeader !== 'string' || !hostHeader) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+
+    const normalizedHost = hostHeader.trim().toLowerCase();
+    if (parsed.host.toLowerCase() === normalizedHost) {
+      return true;
+    }
+
+    // Handle explicit :443 / :80 from older React Native WebSocket clients
+    const [hostOnly] = normalizedHost.split(':');
+    const isDefaultPort =
+      (parsed.protocol === 'https:' && (parsed.port === '' || parsed.port === '443')) ||
+      (parsed.protocol === 'http:' && (parsed.port === '' || parsed.port === '80'));
+
+    return isDefaultPort && parsed.hostname.toLowerCase() === hostOnly;
+  } catch {
+    return false;
+  }
+}
+
 export function attachSockets(server, corsOrigins = []) {
   const io = new Server(server, {
     transports: ['websocket'],
     allowRequest: (request, callback) => {
       const origin = request.headers.origin;
-      callback(null, origin === undefined || corsOrigins.includes(origin));
+      const allowed =
+        origin === undefined ||
+        corsOrigins.includes(origin) ||
+        isSameHostOrigin(origin, request.headers.host);
+      callback(null, allowed);
     },
   });
   setSocketServer(io);

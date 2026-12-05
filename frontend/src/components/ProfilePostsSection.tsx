@@ -52,13 +52,18 @@ export function ProfilePostsSection({
 }: ProfilePostsSectionProps) {
   const [activeTab, setActiveTab] = useState<ProfilePostsTab>(initialTab);
 
-  const notes = useMemo(
-    () => posts.filter((post) => Boolean(post.text?.trim())),
+  const isMomentPost = (post: WallPost) =>
+    Boolean(post.mediaId || post.imageUri);
+
+  // Moments: posts with a photo (with or without caption/comment)
+  const moments = useMemo(
+    () => posts.filter((post) => isMomentPost(post)),
     [posts]
   );
 
-  const moments = useMemo(
-    () => posts.filter((post) => Boolean(post.mediaId || post.imageUri)),
+  // Notes: pure text-only posts (no photo)
+  const notes = useMemo(
+    () => posts.filter((post) => !isMomentPost(post) && Boolean(post.text?.trim())),
     [posts]
   );
 

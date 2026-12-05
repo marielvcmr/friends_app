@@ -4,9 +4,9 @@ export {
 } from './AuthenticatedImage';
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export {
-  FriendsUserCard,
-  type FriendsUserCardProps,
-} from './FriendsUserCard';
+  ContactsDirectory,
+  type ContactsDirectoryProps,
+} from './ContactsDirectory';
 export {
   HeaderDescription,
   type HeaderDescriptionProps,

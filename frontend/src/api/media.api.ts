@@ -70,8 +70,10 @@ export async function uploadMediaApi({
         : await (await fetch(asset.uri)).blob();
     formData.append('file', blob, fileName);
   } else {
+    const normalizedUri =
+      asset.uri.startsWith('/') ? `file://${asset.uri}` : asset.uri;
     formData.append('file', {
-      uri: asset.uri,
+      uri: normalizedUri,
       name: fileName,
       type: mimeType,
     } as unknown as Blob);

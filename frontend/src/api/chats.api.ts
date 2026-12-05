@@ -92,3 +92,10 @@ export function markChatReadApi(
     auth: true,
   });
 }
+
+export function clearChatMessagesApi(chatId: string): Promise<void> {
+  return apiRequest<void>(`/chats/${chatId}/messages`, {
+    method: 'DELETE',
+    auth: true,
+  });
+}

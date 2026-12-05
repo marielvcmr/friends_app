@@ -8,6 +8,7 @@ export {
   type RegisterPayload,
 } from './auth.api';
 export {
+  clearChatMessagesApi,
   getChatMessagesApi,
   listChatsApi,
   markChatReadApi,

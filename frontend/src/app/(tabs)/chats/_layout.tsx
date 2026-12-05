@@ -11,6 +11,7 @@ export default function ChatsLayout() {
       }}
     >
       <Stack.Screen name="index" />
+      <Stack.Screen name="contacts" />
       <Stack.Screen name="userChatScreen" />
     </Stack>
   );

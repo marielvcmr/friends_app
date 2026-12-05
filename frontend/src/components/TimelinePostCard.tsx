@@ -39,11 +39,7 @@ export function TimelinePostCard({
   const relativeTime = formatRelativeTime(post.createdAt);
   const showActions = Boolean(onEdit || onDelete);
 
-  const badgeLabel = hasPhoto && hasText
-    ? 'Moment'
-    : hasPhoto
-      ? 'Photo'
-      : 'Note';
+  const badgeLabel = hasPhoto ? 'Moment' : 'Note';
 
   return (
     <View style={[styles.row, style]}>

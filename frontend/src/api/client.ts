@@ -45,6 +45,51 @@ export interface ApiRequestOptions {
   timeoutMs?: number;
 }
 
+interface RawHttpResponse {
+  status: number;
+  ok: boolean;
+  text: string;
+}
+
+function sendNativeFormData(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  formData: FormData,
+  timeoutMs: number
+): Promise<RawHttpResponse> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.timeout = timeoutMs;
+
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === 'content-type') continue;
+      xhr.setRequestHeader(key, value);
+    }
+
+    xhr.onload = () => {
+      resolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        text: typeof xhr.responseText === 'string' ? xhr.responseText : '',
+      });
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('XHR_NETWORK_ERROR'));
+    };
+
+    xhr.ontimeout = () => {
+      const err = new Error('XHR_TIMEOUT');
+      err.name = 'AbortError';
+      reject(err);
+    };
+
+    xhr.send(formData as unknown as Document);
+  });
+}
+
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {}
@@ -91,42 +136,71 @@ export async function apiRequest<T>(
     }
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  let status: number;
+  let ok: boolean;
+  let rawText: string;
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers: requestHeaders,
-      body:
-        body === undefined
-          ? undefined
-          : isFormData
-            ? (body as FormData)
-            : JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    clearTimeout(timeoutId);
-    const isTimeout = error instanceof Error && error.name === 'AbortError';
-    throw new ApiError(
-      0,
-      isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
-      isTimeout
-        ? 'The server took too long to respond. Please try again.'
-        : 'Could not reach the deployed backend. Check your internet connection and EXPO_PUBLIC_API_URL in frontend/.env.'
-    );
-  } finally {
-    clearTimeout(timeoutId);
+  if (isFormData && Platform.OS !== 'web') {
+    try {
+      const res = await sendNativeFormData(
+        url,
+        method,
+        requestHeaders,
+        body as FormData,
+        timeoutMs
+      );
+      status = res.status;
+      ok = res.ok;
+      rawText = res.text;
+    } catch (error) {
+      const isTimeout = error instanceof Error && error.name === 'AbortError';
+      throw new ApiError(
+        0,
+        isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
+        isTimeout
+          ? 'Image upload took too long. Please try again with a smaller photo.'
+          : 'Could not upload the image to the backend. Check your connection and try again.'
+      );
+    }
+  } else {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: requestHeaders,
+        body:
+          body === undefined
+            ? undefined
+            : isFormData
+              ? (body as FormData)
+              : JSON.stringify(body),
+        signal: controller.signal,
+      });
+      status = response.status;
+      ok = response.ok;
+      rawText = status === 204 ? '' : await response.text();
+    } catch (error) {
+      clearTimeout(timeoutId);
+      const isTimeout = error instanceof Error && error.name === 'AbortError';
+      throw new ApiError(
+        0,
+        isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
+        isTimeout
+          ? 'The server took too long to respond. Please try again.'
+          : 'Could not reach the deployed backend. Check your internet connection and EXPO_PUBLIC_API_URL in frontend/.env.'
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
-  if (response.status === 204) {
+  if (status === 204) {
     return undefined as T;
   }
 
   let parsedBody: unknown = null;
-  const rawText = await response.text();
   if (rawText) {
     try {
       parsedBody = JSON.parse(rawText);
@@ -135,14 +209,14 @@ export async function apiRequest<T>(
     }
   }
 
-  if (!response.ok) {
+  if (!ok) {
     const errorPayload = (parsedBody ?? {}) as BackendErrorPayload;
     const code = errorPayload.error?.code ?? 'HTTP_ERROR';
     const message =
       errorPayload.error?.message ??
-      `Request failed with status ${response.status}.`;
+      `Request failed with status ${status}.`;
     const details = errorPayload.error?.details;
-    throw new ApiError(response.status, code, message, details);
+    throw new ApiError(status, code, message, details);
   }
 
   return parsedBody as T;

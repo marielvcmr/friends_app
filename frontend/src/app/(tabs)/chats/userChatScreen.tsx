@@ -13,7 +13,10 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import type { ChatMessage, ChatParticipant } from '@/api';
 import {
   AuthenticatedImage,
@@ -63,6 +66,7 @@ function parseParticipantParam(
 }
 
 export default function UserChatScreen(props: UserChatScreenProps) {
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     chatId?: string;
     mainUser?: string;
@@ -82,6 +86,8 @@ export default function UserChatScreen(props: UserChatScreenProps) {
     sendTextMessage,
     sendImageMessage,
     retryMessage,
+    clearChat,
+    removeFriendByPeerId,
   } = useChats();
 
   const resolvedChatId =
@@ -126,6 +132,14 @@ export default function UserChatScreen(props: UserChatScreenProps) {
   const [sendError, setSendError] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [viewerMessage, setViewerMessage] = useState<ChatMessage | null>(null);
+
+  // Header three-dots popup menu & confirmation modals
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const [isRemovingFriend, setIsRemovingFriend] = useState(false);
+
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   useEffect(() => {
@@ -200,11 +214,52 @@ export default function UserChatScreen(props: UserChatScreenProps) {
   };
 
   const handleOpenPeerProfile = () => {
+    setMenuOpen(false);
     if (!activeUserInChat) return;
     router.push({
       pathname: '/users/[id]',
       params: { id: activeUserInChat._id },
     });
+  };
+
+  const handleRequestClearChat = () => {
+    setMenuOpen(false);
+    setConfirmClearOpen(true);
+  };
+
+  const handleConfirmClearChat = async () => {
+    if (!resolvedChatId || isClearing) return;
+    setIsClearing(true);
+    setSendError(null);
+    try {
+      const result = await clearChat(resolvedChatId);
+      setConfirmClearOpen(false);
+      if (!result.ok && result.error) {
+        setSendError(result.error);
+      }
+    } finally {
+      setIsClearing(false);
+    }
+  };
+
+  const handleRequestRemoveFriend = () => {
+    setMenuOpen(false);
+    setConfirmRemoveOpen(true);
+  };
+
+  const handleConfirmRemoveFriend = async () => {
+    if (!activeUserInChat || isRemovingFriend) return;
+    setIsRemovingFriend(true);
+    setSendError(null);
+    try {
+      const result = await removeFriendByPeerId(activeUserInChat._id);
+      setConfirmRemoveOpen(false);
+      if (!result.ok && result.error) {
+        setSendError(result.error);
+      }
+    } finally {
+      setIsRemovingFriend(false);
+    }
   };
 
   if (!activeUserInChat) {
@@ -244,7 +299,7 @@ export default function UserChatScreen(props: UserChatScreenProps) {
             iconTintColor={colors.textPrimary}
             accessibilityLabel="Back to chats"
             onPress={() => router.back()}
-            style={styles.backButton}
+            style={styles.headerIconButton}
           />
 
           <Pressable
@@ -275,6 +330,19 @@ export default function UserChatScreen(props: UserChatScreenProps) {
               <Text style={styles.readOnlyPillText}>Read-only</Text>
             </View>
           ) : null}
+
+          <Button
+            label=""
+            variant="ghost"
+            fullWidth={false}
+            size="sm"
+            leftIcon={ICONS.moreVertical}
+            iconSize={20}
+            iconTintColor={colors.textPrimary}
+            accessibilityLabel="Chat options"
+            onPress={() => setMenuOpen(true)}
+            style={styles.headerIconButton}
+          />
         </View>
 
         {sendError ? (
@@ -356,6 +424,167 @@ export default function UserChatScreen(props: UserChatScreenProps) {
         />
       </KeyboardAvoidingView>
 
+      {/* Top-Right Three-Dots Popup Menu */}
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <View style={styles.popupBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setMenuOpen(false)}
+            accessibilityLabel="Close chat options"
+          />
+          <View
+            style={[
+              styles.popupMenu,
+              { top: Math.max(insets.top, 12) + 54 },
+            ]}
+          >
+            <Pressable
+              onPress={handleOpenPeerProfile}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.popupItem,
+                pressed && styles.popupItemPressed,
+              ]}
+            >
+              <Image
+                source={ICONS.user}
+                style={styles.popupIcon}
+                resizeMode="contain"
+              />
+              <Text style={styles.popupItemText}>View profile</Text>
+            </Pressable>
+
+            <View style={styles.popupDivider} />
+
+            <Pressable
+              onPress={handleRequestClearChat}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.popupItem,
+                pressed && styles.popupItemPressed,
+              ]}
+            >
+              <Image
+                source={ICONS.close}
+                style={styles.popupIcon}
+                resizeMode="contain"
+              />
+              <Text style={styles.popupItemText}>Clear chat</Text>
+            </Pressable>
+
+            {activeCanSend ? (
+              <>
+                <View style={styles.popupDivider} />
+                <Pressable
+                  onPress={handleRequestRemoveFriend}
+                  accessibilityRole="menuitem"
+                  style={({ pressed }) => [
+                    styles.popupItem,
+                    pressed && styles.popupItemDangerPressed,
+                  ]}
+                >
+                  <Image
+                    source={ICONS.users}
+                    style={[styles.popupIcon, styles.popupIconDanger]}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.popupItemDangerText}>Remove friend</Text>
+                </Pressable>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Clear Chat Confirmation Modal */}
+      <Modal
+        visible={confirmClearOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmClearOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setConfirmClearOpen(false)}
+            accessibilityLabel="Cancel clear chat"
+          />
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Clear chat for both?</Text>
+            <Text style={styles.confirmSubtitle}>
+              This will empty the message history in your conversation with{' '}
+              {activeUserInChat.name} for both participants.
+            </Text>
+
+            <View style={styles.confirmActions}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                onPress={() => setConfirmClearOpen(false)}
+                style={styles.confirmBtn}
+              />
+              <Button
+                label="Clear"
+                variant="danger"
+                size="md"
+                loading={isClearing}
+                onPress={handleConfirmClearChat}
+                style={styles.confirmBtn}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Remove Friend Confirmation Modal */}
+      <Modal
+        visible={confirmRemoveOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmRemoveOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setConfirmRemoveOpen(false)}
+            accessibilityLabel="Cancel remove friend"
+          />
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>
+              Remove {activeUserInChat.name}?
+            </Text>
+            <Text style={styles.confirmSubtitle}>
+              You will no longer see each other&apos;s private photos or wall
+              posts. Your chat history will stay available in read-only mode.
+            </Text>
+
+            <View style={styles.confirmActions}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                onPress={() => setConfirmRemoveOpen(false)}
+                style={styles.confirmBtn}
+              />
+              <Button
+                label="Remove"
+                variant="danger"
+                size="md"
+                loading={isRemovingFriend}
+                onPress={handleConfirmRemoveFriend}
+                style={styles.confirmBtn}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Full-Screen Chat Image Viewer */}
       <Modal
         visible={Boolean(viewerMessage)}
@@ -405,11 +634,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.sm + 2,
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
   },
-  backButton: {
+  headerIconButton: {
     width: 40,
     height: 40,
     minHeight: 40,
@@ -501,6 +730,97 @@ const styles = StyleSheet.create({
   },
   missingButton: {
     marginTop: spacing.xs,
+  },
+  popupBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(23, 23, 25, 0.14)',
+  },
+  popupMenu: {
+    position: 'absolute',
+    right: spacing.md,
+    width: 210,
+    backgroundColor: colors.surface,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.xs,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  popupItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    minHeight: 46,
+  },
+  popupItemPressed: {
+    backgroundColor: colors.background,
+  },
+  popupItemDangerPressed: {
+    backgroundColor: colors.dangerSoft,
+  },
+  popupIcon: {
+    width: 17,
+    height: 17,
+    tintColor: colors.textPrimary,
+  },
+  popupIconDanger: {
+    tintColor: colors.danger,
+  },
+  popupItemText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  popupItemDangerText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.danger,
+  },
+  popupDivider: {
+    height: 1,
+    backgroundColor: colors.background,
+    marginHorizontal: spacing.md,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(23, 23, 25, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.surface,
+    borderRadius: radii.card + 6,
+    padding: spacing.xl,
+    gap: spacing.lg,
+  },
+  confirmTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    letterSpacing: -0.3,
+  },
+  confirmSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: spacing.sm + 2,
+  },
+  confirmBtn: {
+    flex: 1,
   },
   viewerBackdrop: {
     flex: 1,

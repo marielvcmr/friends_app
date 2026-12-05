@@ -75,15 +75,6 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="friends"
-        options={{
-          title: 'Friends',
-          tabBarIcon: ({ color }) => (
-            <TabIcon source={ICONS.users} color={color} size={TAB_ICON_SIZE} />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',

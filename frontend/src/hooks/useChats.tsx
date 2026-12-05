@@ -11,13 +11,17 @@ import React, {
 import { AppState } from 'react-native';
 import {
   ApiError,
+  clearChatMessagesApi,
   getChatMessagesApi,
   listChatsApi,
+  listFriendshipsApi,
   markChatReadApi,
+  updateFriendshipApi,
   uploadMediaApi,
   type ChatMessage,
   type ChatParticipant,
   type ChatSummary,
+  type FriendshipItem,
   type PickedImageAsset,
 } from '@/api';
 import { useAuth } from '@/hooks/useAuth';
@@ -53,10 +57,12 @@ function mergeMessagesChronological(
       status: msg.status ?? 'sent',
     };
 
-    if (normalized.clientMessageId && byClientId.has(normalized.clientMessageId)) {
+    if (
+      normalized.clientMessageId &&
+      byClientId.has(normalized.clientMessageId)
+    ) {
       const existingKey = byClientId.get(normalized.clientMessageId)!;
       const prev = byId.get(existingKey);
-      // Prefer persisted message (non-local _id) over optimistic placeholder
       const isIncomingPersisted = !normalized._id.startsWith('local-');
       const isPrevPersisted = prev && !prev._id.startsWith('local-');
 
@@ -96,7 +102,10 @@ function mergeMessagesChronological(
 interface ChatsContextValue {
   mainUser: ChatParticipant;
   chats: ChatSummary[];
+  activeChats: ChatSummary[];
+  emptyFriendChats: ChatSummary[];
   filteredChats: ChatSummary[];
+  friendsCount: number;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   isLoadingChats: boolean;
@@ -120,6 +129,12 @@ interface ChatsContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   retryMessage: (
     message: ChatMessage
+  ) => Promise<{ ok: boolean; error?: string }>;
+  clearChat: (
+    chatId: string
+  ) => Promise<{ ok: boolean; localOnly?: boolean; error?: string }>;
+  removeFriendByPeerId: (
+    peerId: string
   ) => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -156,6 +171,9 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [friendshipByPeerId, setFriendshipByPeerId] = useState<
+    Record<string, FriendshipItem>
+  >({});
   const [messagesByChatId, setMessagesByChatId] = useState<
     Record<string, ChatMessage[]>
   >({});
@@ -173,10 +191,14 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   const messagesRef = useRef(messagesByChatId);
   messagesRef.current = messagesByChatId;
 
+  const friendshipsRef = useRef(friendshipByPeerId);
+  friendshipsRef.current = friendshipByPeerId;
+
   const refreshChats = useCallback(
     async (silent = false) => {
       if (!isLiveBackend) {
         setChats([]);
+        setFriendshipByPeerId({});
         setMessagesByChatId({});
         setNextCursorByChatId({});
         setChatsError(null);
@@ -191,15 +213,30 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       setChatsError(null);
 
       try {
-        const response = await listChatsApi(1, 50);
-        const normalized = response.data.map((chat) => ({
+        const [chatsRes, friendsRes] = await Promise.all([
+          listChatsApi(1, 50),
+          listFriendshipsApi({ status: 'accepted', page: 1, limit: 50 }).catch(
+            () => null
+          ),
+        ]);
+
+        const normalized: ChatSummary[] = chatsRes.data.map((chat) => ({
           ...chat,
           updatedAt: chat.lastMessage?.createdAt ?? chat.updatedAt ?? '',
         }));
+
+        if (friendsRes) {
+          const nextMap: Record<string, FriendshipItem> = {};
+          for (const item of friendsRes.data) {
+            nextMap[item.peer._id] = item;
+          }
+          setFriendshipByPeerId(nextMap);
+        }
+
         setChats(normalized);
         setUnreadChatsCount(
-          typeof response.unreadChatCount === 'number'
-            ? response.unreadChatCount
+          typeof chatsRes.unreadChatCount === 'number'
+            ? chatsRes.unreadChatCount
             : normalized.filter((c) => c.unreadCount > 0).length
         );
       } catch (err) {
@@ -220,6 +257,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLiveBackend) {
       setChats([]);
+      setFriendshipByPeerId({});
       setMessagesByChatId({});
       setNextCursorByChatId({});
       setLoadingMessagesByChatId({});
@@ -265,6 +303,20 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       });
     };
 
+    const handleChatCleared = (payload: { chatId?: string }) => {
+      if (!payload?.chatId) return;
+      const targetId = payload.chatId;
+      setMessagesByChatId((prev) => ({ ...prev, [targetId]: [] }));
+      setNextCursorByChatId((prev) => ({ ...prev, [targetId]: null }));
+      setChats((prev) =>
+        prev.map((chat) =>
+          chat._id === targetId
+            ? { ...chat, lastMessage: null, unreadCount: 0 }
+            : chat
+        )
+      );
+    };
+
     const handleChatUpdated = () => {
       void refreshChats(true);
     };
@@ -278,6 +330,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     };
 
     socket.on('message:new', handleMessageNew);
+    socket.on('chat:cleared', handleChatCleared);
     socket.on('chat:updated', handleChatUpdated);
     socket.on('chat:read', handleChatUpdated);
     socket.on('friendship:updated', handleFriendshipUpdated);
@@ -285,6 +338,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
 
     return () => {
       socket.off('message:new', handleMessageNew);
+      socket.off('chat:cleared', handleChatCleared);
       socket.off('chat:updated', handleChatUpdated);
       socket.off('chat:read', handleChatUpdated);
       socket.off('friendship:updated', handleFriendshipUpdated);
@@ -309,7 +363,6 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       setLoadingMessagesByChatId((prev) => ({ ...prev, [chatId]: true }));
       try {
         const res = await getChatMessagesApi(chatId, undefined, 30);
-        // Backend returns newest-first; merge sorts chronologically
         setMessagesByChatId((prev) => ({
           ...prev,
           [chatId]: mergeMessagesChronological(prev[chatId] ?? [], res.data),
@@ -400,37 +453,83 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
           }
     ): Promise<SocketSendAck> => {
       return new Promise((resolve) => {
-        if (!socket || !socket.connected) {
+        if (!socket) {
           resolve({
             ok: false,
             error: {
               code: 'SOCKET_DISCONNECTED',
               message:
-                'Realtime chat connection is not active yet. Check your connection and try again.',
+                'Realtime chat connection is not initialized. Please log in again.',
             },
           });
           return;
         }
 
-        const timer = setTimeout(() => {
+        const sendNow = () => {
+          const timer = setTimeout(() => {
+            resolve({
+              ok: false,
+              error: {
+                code: 'TIMEOUT',
+                message: 'Message timed out. Tap to retry.',
+              },
+            });
+          }, 15000);
+
+          socket.emit('message:send', payload, (ack: SocketSendAck) => {
+            clearTimeout(timer);
+            resolve(
+              ack ?? {
+                ok: false,
+                error: { code: 'UNKNOWN', message: 'Could not send message.' },
+              }
+            );
+          });
+        };
+
+        if (socket.connected) {
+          sendNow();
+          return;
+        }
+
+        // Wait briefly for socket reconnection before failing (e.g. Render wake-up or Android resume)
+        const waitTimer = setTimeout(() => {
+          socket.off('connect', onConnect);
+          socket.off('connect_error', onConnectError);
           resolve({
             ok: false,
             error: {
-              code: 'TIMEOUT',
-              message: 'Message timed out. Tap to retry.',
+              code: 'SOCKET_DISCONNECTED',
+              message:
+                'Could not connect to realtime chat. Check your connection and tap to retry.',
             },
           });
-        }, 15000);
+        }, 8000);
 
-        socket.emit('message:send', payload, (ack: SocketSendAck) => {
-          clearTimeout(timer);
-          resolve(
-            ack ?? {
-              ok: false,
-              error: { code: 'UNKNOWN', message: 'Could not send message.' },
-            }
-          );
-        });
+        const onConnect = () => {
+          clearTimeout(waitTimer);
+          socket.off('connect_error', onConnectError);
+          sendNow();
+        };
+
+        const onConnectError = (err: Error) => {
+          clearTimeout(waitTimer);
+          socket.off('connect', onConnect);
+          resolve({
+            ok: false,
+            error: {
+              code: 'SOCKET_ERROR',
+              message:
+                err?.message
+                  ? `Chat connection failed (${err.message}). Tap to retry.`
+                  : 'Chat connection failed. Tap to retry.',
+            },
+          });
+        };
+
+        socket.once('connect', onConnect);
+        socket.once('connect_error', onConnectError);
+        socket.connect();
       });
     },
     [socket]
@@ -539,7 +638,6 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
           chatId,
         });
 
-        // Attach staged mediaId to optimistic message so retry can reuse it
         setMessagesByChatId((prev) => ({
           ...prev,
           [chatId]: (prev[chatId] ?? []).map((m) =>
@@ -706,19 +804,137 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     [emitSocketSend]
   );
 
+  const clearChat = useCallback(
+    async (
+      chatId: string
+    ): Promise<{ ok: boolean; localOnly?: boolean; error?: string }> => {
+      if (!chatId) return { ok: false, error: 'Invalid chat.' };
+
+      let localOnly = !isLiveBackend;
+      if (isLiveBackend) {
+        try {
+          await clearChatMessagesApi(chatId);
+        } catch (err) {
+          // If backend doesn't expose DELETE /chats/:id/messages yet, clear locally
+          if (err instanceof ApiError && err.status === 404) {
+            localOnly = true;
+          } else {
+            return {
+              ok: false,
+              error:
+                err instanceof ApiError
+                  ? err.message
+                  : 'Could not clear this conversation. Please try again.',
+            };
+          }
+        }
+      }
+
+      setMessagesByChatId((prev) => ({ ...prev, [chatId]: [] }));
+      setNextCursorByChatId((prev) => ({ ...prev, [chatId]: null }));
+      setChats((prev) => {
+        const next = prev.map((chat) =>
+          chat._id === chatId
+            ? { ...chat, lastMessage: null, unreadCount: 0 }
+            : chat
+        );
+        setUnreadChatsCount(next.filter((c) => c.unreadCount > 0).length);
+        return next;
+      });
+
+      return { ok: true, localOnly };
+    },
+    [isLiveBackend, setUnreadChatsCount]
+  );
+
+  const removeFriendByPeerId = useCallback(
+    async (peerId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!isLiveBackend || !peerId) {
+        return { ok: false, error: 'Could not remove friend right now.' };
+      }
+
+      try {
+        let friendshipId: string | undefined =
+          friendshipsRef.current[peerId]?._id;
+        if (!friendshipId) {
+          const res = await listFriendshipsApi({
+            status: 'accepted',
+            page: 1,
+            limit: 50,
+          });
+          const match = res.data.find((item) => item.peer._id === peerId);
+          friendshipId = match?._id;
+        }
+
+        if (!friendshipId) {
+          return { ok: false, error: 'Friendship not found.' };
+        }
+
+        await updateFriendshipApi(friendshipId, 'remove');
+
+        setFriendshipByPeerId((prev) => {
+          const next = { ...prev };
+          delete next[peerId];
+          return next;
+        });
+
+        setChats((prev) =>
+          prev.map((chat) =>
+            chat.peer._id === peerId ? { ...chat, canSend: false } : chat
+          )
+        );
+
+        void refreshChats(true);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof ApiError
+              ? err.message
+              : 'Could not remove friend. Please try again.',
+        };
+      }
+    },
+    [isLiveBackend, refreshChats]
+  );
+
+  // Conversations that already have messages (shown in the main WhatsApp-style list)
+  const activeChats = useMemo(
+    () => chats.filter((chat) => chat.lastMessage !== null),
+    [chats]
+  );
+
+  // Accepted friends whose conversation is still empty (no messages sent yet)
+  const emptyFriendChats = useMemo(
+    () => chats.filter((chat) => chat.lastMessage === null && chat.canSend),
+    [chats]
+  );
+
+  // Search matches across active conversations AND current friends (even if no messages yet)
   const filteredChats = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return chats;
+    if (!query) return activeChats;
 
     return chats.filter((chat) => {
+      if (chat.lastMessage === null && !chat.canSend) {
+        return false;
+      }
       const fullName = `${chat.peer.name} ${chat.peer.lastName}`.toLowerCase();
       return (
         fullName.includes(query) ||
+        chat.peer.name.toLowerCase().includes(query) ||
+        chat.peer.lastName.toLowerCase().includes(query) ||
         chat.peer.username.toLowerCase().includes(query) ||
         (chat.lastMessage?.text?.toLowerCase().includes(query) ?? false)
       );
     });
-  }, [chats, searchQuery]);
+  }, [chats, activeChats, searchQuery]);
+
+  const friendsCount = useMemo(
+    () => Object.keys(friendshipByPeerId).length,
+    [friendshipByPeerId]
+  );
 
   const getChatById = useCallback(
     (chatId: string) => chats.find((item) => item._id === chatId),
@@ -744,7 +960,10 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     () => ({
       mainUser,
       chats,
+      activeChats,
+      emptyFriendChats,
       filteredChats,
+      friendsCount,
       searchQuery,
       setSearchQuery,
       isLoadingChats,
@@ -761,11 +980,16 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       sendTextMessage,
       sendImageMessage,
       retryMessage,
+      clearChat,
+      removeFriendByPeerId,
     }),
     [
       mainUser,
       chats,
+      activeChats,
+      emptyFriendChats,
       filteredChats,
+      friendsCount,
       searchQuery,
       isLoadingChats,
       isRefreshingChats,
@@ -781,6 +1005,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       sendTextMessage,
       sendImageMessage,
       retryMessage,
+      clearChat,
+      removeFriendByPeerId,
     ]
   );
 

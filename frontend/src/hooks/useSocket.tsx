@@ -90,12 +90,17 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setIsConnected(false);
     };
 
+    const handleConnectError = () => {
+      setIsConnected(false);
+    };
+
     const handleBadgeInvalidation = () => {
       void refreshBadges();
     };
 
     nextSocket.on('connect', handleConnect);
     nextSocket.on('disconnect', handleDisconnect);
+    nextSocket.on('connect_error', handleConnectError);
     nextSocket.on('friendship:updated', handleBadgeInvalidation);
     nextSocket.on('chat:updated', handleBadgeInvalidation);
     nextSocket.on('chat:read', handleBadgeInvalidation);
@@ -106,6 +111,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     return () => {
       nextSocket.off('connect', handleConnect);
       nextSocket.off('disconnect', handleDisconnect);
+      nextSocket.off('connect_error', handleConnectError);
       nextSocket.off('friendship:updated', handleBadgeInvalidation);
       nextSocket.off('chat:updated', handleBadgeInvalidation);
       nextSocket.off('chat:read', handleBadgeInvalidation);
@@ -122,6 +128,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && isAuthenticated && token) {
+        if (socketRef.current && !socketRef.current.connected) {
+          socketRef.current.connect();
+        }
         void refreshBadges();
       }
     });

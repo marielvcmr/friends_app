@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -23,7 +24,9 @@ import { colors, radii, spacing } from '@/styles/theme';
 export default function ChatsScreen() {
   const {
     mainUser,
+    activeChats,
     filteredChats,
+    friendsCount,
     searchQuery,
     setSearchQuery,
     isLoadingChats,
@@ -53,6 +56,7 @@ export default function ChatsScreen() {
   };
 
   const hasSearch = searchQuery.trim().length > 0;
+  const displayedChats = hasSearch ? filteredChats : activeChats;
 
   return (
     <SafeAreaView style={globalStyles.safeArea} edges={['top']}>
@@ -72,13 +76,27 @@ export default function ChatsScreen() {
         <View style={styles.headerSection}>
           <HeaderDescription
             title="Chats"
-            description="Conversations with your friends"
+            description="Your conversations"
+            rightAccessory={
+              <Pressable
+                onPress={() => router.push('/(tabs)/chats/contacts')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="See all contacts"
+                style={({ pressed }) => [
+                  styles.seeAllPill,
+                  pressed && styles.seeAllPillPressed,
+                ]}
+              >
+                <Text style={styles.seeAllText}>See all</Text>
+              </Pressable>
+            }
           />
 
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search chats"
+            placeholder="Search chats or friends"
           />
         </View>
 
@@ -100,38 +118,60 @@ export default function ChatsScreen() {
               style={styles.emptyButton}
             />
           </View>
-        ) : filteredChats.length > 0 ? (
+        ) : displayedChats.length > 0 ? (
           <View style={styles.list}>
-            {filteredChats.map((chat, i) => (
+            {displayedChats.map((chat, i) => (
               <UserChatCard
                 key={chat._id}
                 chat={chat}
                 mainUserId={mainUser._id}
                 onPress={handleOpenChat}
-                showDivider={i < filteredChats.length - 1}
+                showDivider={i < displayedChats.length - 1}
               />
             ))}
           </View>
+        ) : hasSearch ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>No chats or friends found</Text>
+            <Text style={styles.emptySubtitle}>
+              Try a different name, username, or message keyword.
+            </Text>
+            <Button
+              label="Clear search"
+              variant="secondary"
+              size="sm"
+              fullWidth={false}
+              onPress={() => setSearchQuery('')}
+              style={styles.emptyButton}
+            />
+          </View>
         ) : (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>
-              {hasSearch ? 'No chats found' : 'No conversations yet'}
-            </Text>
+            <Text style={styles.emptyTitle}>No conversations yet</Text>
             <Text style={styles.emptySubtitle}>
-              {hasSearch
-                ? 'Try a different name, username, or message keyword.'
+              {friendsCount > 0
+                ? 'Search for a friend above to start a new conversation.'
                 : 'Accept a friend request or add someone from Explore to start chatting.'}
             </Text>
-            {hasSearch ? (
+            {friendsCount > 0 ? (
               <Button
-                label="Clear search"
+                label="See all contacts"
                 variant="secondary"
                 size="sm"
                 fullWidth={false}
-                onPress={() => setSearchQuery('')}
+                onPress={() => router.push('/(tabs)/chats/contacts')}
                 style={styles.emptyButton}
               />
-            ) : null}
+            ) : (
+              <Button
+                label="Explore people"
+                variant="secondary"
+                size="sm"
+                fullWidth={false}
+                onPress={() => router.replace('/(tabs)/exploreScreen')}
+                style={styles.emptyButton}
+              />
+            )}
           </View>
         )}
       </ScrollView>
@@ -149,6 +189,24 @@ const styles = StyleSheet.create({
   headerSection: {
     gap: spacing.md,
     marginBottom: spacing.lg,
+  },
+  seeAllPill: {
+    height: 32,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderWidth: 1,
+    borderColor: colors.primaryLight,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  seeAllPillPressed: {
+    opacity: 0.72,
+  },
+  seeAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
   },
   list: {
     backgroundColor: colors.surface,
