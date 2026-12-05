@@ -30,6 +30,7 @@ interface AuthContextValue {
   register: (payload: RegisterPayload) => Promise<AuthResponse>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<PrivateUser | null>;
+  setCurrentUser: (nextUser: PrivateUser) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -123,6 +124,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [token]);
 
+  const setCurrentUser = useCallback((nextUser: PrivateUser) => {
+    setUser(nextUser);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -133,8 +138,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       refreshMe,
+      setCurrentUser,
     }),
-    [user, token, isHydrating, login, register, logout, refreshMe]
+    [user, token, isHydrating, login, register, logout, refreshMe, setCurrentUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

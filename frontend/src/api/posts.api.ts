@@ -11,6 +11,20 @@ export interface WallPost {
   updatedAt: string;
 }
 
+export interface CreatePostPayload {
+  text?: string;
+  mediaId?: string;
+}
+
+export interface UpdatePostPayload {
+  text?: string;
+  mediaId?: string;
+}
+
+export interface PostResponse {
+  post: WallPost;
+}
+
 export function listUserPostsApi(
   userId: string,
   page = 1,
@@ -27,4 +41,32 @@ export function listUserPostsApi(
       auth: true,
     }
   );
+}
+
+export function createPostApi(
+  payload: CreatePostPayload
+): Promise<PostResponse> {
+  return apiRequest<PostResponse>('/posts', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export function updatePostApi(
+  postId: string,
+  payload: UpdatePostPayload
+): Promise<PostResponse> {
+  return apiRequest<PostResponse>(`/posts/${postId}`, {
+    method: 'PATCH',
+    body: payload,
+    auth: true,
+  });
+}
+
+export function deletePostApi(postId: string): Promise<void> {
+  return apiRequest<void>(`/posts/${postId}`, {
+    method: 'DELETE',
+    auth: true,
+  });
 }

@@ -1,4 +1,5 @@
 import type { AvatarColorKey } from '@/styles/theme';
+import type { PrivateUser } from './auth.api';
 import { apiRequest } from './client';
 
 export interface PublicUser {
@@ -33,6 +34,23 @@ export interface UserProfileDetail extends PublicUser {
 
 export interface UserProfileResponse {
   user: UserProfileDetail;
+}
+
+export interface UpdateMyProfilePayload {
+  username?: string;
+  email?: string;
+  name?: string;
+  lastName?: string;
+  birthDate?: string;
+  bio?: string;
+  interests?: string[];
+  avatarColor?: AvatarColorKey;
+  password?: string;
+  currentPassword?: string;
+}
+
+export interface UpdateMyProfileResponse {
+  user: PrivateUser;
 }
 
 export interface PaginatedResponse<T> {
@@ -85,6 +103,16 @@ export function getUserProfileApi(
 ): Promise<UserProfileResponse> {
   return apiRequest<UserProfileResponse>(`/users/${userId}`, {
     method: 'GET',
+    auth: true,
+  });
+}
+
+export function updateMyProfileApi(
+  payload: UpdateMyProfilePayload
+): Promise<UpdateMyProfileResponse> {
+  return apiRequest<UpdateMyProfileResponse>('/users/me', {
+    method: 'PATCH',
+    body: payload,
     auth: true,
   });
 }

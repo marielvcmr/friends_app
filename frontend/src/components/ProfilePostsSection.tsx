@@ -1,5 +1,5 @@
 // -c profilePostsSection
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -29,6 +29,9 @@ export interface ProfilePostsSectionProps {
   error?: string | null;
   onRetry?: () => void;
   onPressImage?: (post: WallPost) => void;
+  onEditPost?: (post: WallPost) => void;
+  onDeletePost?: (post: WallPost) => void;
+  headerAction?: ReactNode;
   initialTab?: ProfilePostsTab;
   style?: StyleProp<ViewStyle>;
 }
@@ -41,6 +44,9 @@ export function ProfilePostsSection({
   error = null,
   onRetry,
   onPressImage,
+  onEditPost,
+  onDeletePost,
+  headerAction,
   initialTab = 'timeline',
   style,
 }: ProfilePostsSectionProps) {
@@ -81,10 +87,13 @@ export function ProfilePostsSection({
   return (
     <View style={[styles.wrapper, style]}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Posts</Text>
-        <Text style={styles.sectionCount}>
-          {posts.length} {posts.length === 1 ? 'post' : 'posts'}
-        </Text>
+        <View style={styles.sectionTitleGroup}>
+          <Text style={styles.sectionTitle}>Posts</Text>
+          <Text style={styles.sectionCount}>
+            {posts.length} {posts.length === 1 ? 'post' : 'posts'}
+          </Text>
+        </View>
+        {headerAction ? <View>{headerAction}</View> : null}
       </View>
 
       <ProfilePostsTabBar
@@ -125,6 +134,8 @@ export function ProfilePostsSection({
                 author={author}
                 isLast={index === posts.length - 1}
                 onPressImage={onPressImage}
+                onEdit={onEditPost}
+                onDelete={onDeletePost}
               />
             ))}
           </View>
@@ -140,7 +151,13 @@ export function ProfilePostsSection({
         notes.length > 0 ? (
           <View style={styles.cardsStack}>
             {notes.map((post) => (
-              <NotesCard key={post._id} post={post} author={author} />
+              <NotesCard
+                key={post._id}
+                post={post}
+                author={author}
+                onEdit={onEditPost}
+                onDelete={onDeletePost}
+              />
             ))}
           </View>
         ) : (
@@ -159,6 +176,8 @@ export function ProfilePostsSection({
               post={post}
               author={author}
               onPressImage={onPressImage}
+              onEdit={onEditPost}
+              onDelete={onDeletePost}
             />
           ))}
         </View>
@@ -181,9 +200,15 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xs,
+    gap: spacing.sm,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
   },
   sectionTitle: {
     fontSize: 18,

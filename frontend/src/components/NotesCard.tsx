@@ -1,6 +1,7 @@
 // -c notesCard
 import React from 'react';
 import {
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -20,11 +21,20 @@ export type PostAuthor = Pick<
 export interface NotesCardProps {
   post: WallPost;
   author: PostAuthor;
+  onEdit?: (post: WallPost) => void;
+  onDelete?: (post: WallPost) => void;
   style?: StyleProp<ViewStyle>;
 }
 
-export function NotesCard({ post, author, style }: NotesCardProps) {
+export function NotesCard({
+  post,
+  author,
+  onEdit,
+  onDelete,
+  style,
+}: NotesCardProps) {
   const relativeTime = formatRelativeTime(post.createdAt);
+  const showActions = Boolean(onEdit || onDelete);
 
   return (
     <View style={[styles.card, style]}>
@@ -53,6 +63,39 @@ export function NotesCard({ post, author, style }: NotesCardProps) {
         </View>
 
         {post.text ? <Text style={styles.noteText}>{post.text}</Text> : null}
+
+        {showActions ? (
+          <View style={styles.actionsRow}>
+            {onEdit ? (
+              <Pressable
+                onPress={() => onEdit(post)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit post"
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  pressed && styles.actionPressed,
+                ]}
+              >
+                <Text style={styles.editLabel}>Edit</Text>
+              </Pressable>
+            ) : null}
+            {onDelete ? (
+              <Pressable
+                onPress={() => onDelete(post)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Delete post"
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  pressed && styles.actionPressed,
+                ]}
+              >
+                <Text style={styles.deleteLabel}>Delete</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -114,5 +157,31 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: colors.textPrimary,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.background,
+  },
+  actionChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  actionPressed: {
+    opacity: 0.65,
+  },
+  editLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  deleteLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
   },
 });

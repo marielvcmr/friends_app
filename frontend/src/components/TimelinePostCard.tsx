@@ -20,6 +20,8 @@ export interface TimelinePostCardProps {
   author: PostAuthor;
   isLast?: boolean;
   onPressImage?: (post: WallPost) => void;
+  onEdit?: (post: WallPost) => void;
+  onDelete?: (post: WallPost) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -28,11 +30,14 @@ export function TimelinePostCard({
   author,
   isLast = false,
   onPressImage,
+  onEdit,
+  onDelete,
   style,
 }: TimelinePostCardProps) {
   const hasPhoto = Boolean(post.mediaId || post.imageUri);
   const hasText = Boolean(post.text?.trim());
   const relativeTime = formatRelativeTime(post.createdAt);
+  const showActions = Boolean(onEdit || onDelete);
 
   const badgeLabel = hasPhoto && hasText
     ? 'Moment'
@@ -107,6 +112,39 @@ export function TimelinePostCard({
               accessibilityLabel={post.text ?? `Post photo by ${author.name}`}
             />
           </Pressable>
+        ) : null}
+
+        {showActions ? (
+          <View style={styles.actionsRow}>
+            {onEdit ? (
+              <Pressable
+                onPress={() => onEdit(post)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit post"
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  pressed && styles.actionPressed,
+                ]}
+              >
+                <Text style={styles.editLabel}>Edit</Text>
+              </Pressable>
+            ) : null}
+            {onDelete ? (
+              <Pressable
+                onPress={() => onDelete(post)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Delete post"
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  pressed && styles.actionPressed,
+                ]}
+              >
+                <Text style={styles.deleteLabel}>Delete</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
       </View>
     </View>
@@ -215,5 +253,31 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.background,
+  },
+  actionChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  actionPressed: {
+    opacity: 0.65,
+  },
+  editLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  deleteLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
   },
 });

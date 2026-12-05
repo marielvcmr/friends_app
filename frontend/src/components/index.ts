@@ -35,6 +35,11 @@ export {
   type PostAuthor,
 } from './NotesCard';
 export {
+  MAX_POST_LENGTH,
+  PostComposerModal,
+  type PostComposerModalProps,
+} from './PostComposerModal';
+export {
   ProfilePostsSection,
   type ProfilePostsSectionProps,
 } from './ProfilePostsSection';

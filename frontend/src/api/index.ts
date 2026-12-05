@@ -39,17 +39,26 @@ export {
   type UpdateFriendshipResponse,
 } from './friendships.api';
 export {
+  createPostApi,
+  deletePostApi,
   listUserPostsApi,
+  updatePostApi,
+  type CreatePostPayload,
+  type PostResponse,
+  type UpdatePostPayload,
   type WallPost,
 } from './posts.api';
 export {
   getExploreUsersApi,
   getUserProfileApi,
+  updateMyProfileApi,
   type ExploreUser,
   type ExploreUsersParams,
   type PaginatedResponse,
   type PublicUser,
   type RelationshipStatus,
+  type UpdateMyProfilePayload,
+  type UpdateMyProfileResponse,
   type UserProfileDetail,
   type UserProfileResponse,
 } from './users.api';

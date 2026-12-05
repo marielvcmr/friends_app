@@ -19,6 +19,8 @@ export interface MomentsCardProps {
   post: WallPost;
   author: PostAuthor;
   onPressImage?: (post: WallPost) => void;
+  onEdit?: (post: WallPost) => void;
+  onDelete?: (post: WallPost) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -26,9 +28,12 @@ export function MomentsCard({
   post,
   author,
   onPressImage,
+  onEdit,
+  onDelete,
   style,
 }: MomentsCardProps) {
   const relativeTime = formatRelativeTime(post.createdAt);
+  const showActions = Boolean(onEdit || onDelete);
 
   return (
     <View style={[styles.card, style]}>
@@ -75,6 +80,39 @@ export function MomentsCard({
           <Text style={styles.caption} numberOfLines={3}>
             {post.text}
           </Text>
+        ) : null}
+
+        {showActions ? (
+          <View style={styles.actionsRow}>
+            {onEdit ? (
+              <Pressable
+                onPress={() => onEdit(post)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit post"
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  pressed && styles.actionPressed,
+                ]}
+              >
+                <Text style={styles.editLabel}>Edit</Text>
+              </Pressable>
+            ) : null}
+            {onDelete ? (
+              <Pressable
+                onPress={() => onDelete(post)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Delete post"
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  pressed && styles.actionPressed,
+                ]}
+              >
+                <Text style={styles.deleteLabel}>Delete</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
       </View>
     </View>
@@ -150,5 +188,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: colors.textPrimary,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.background,
+  },
+  actionChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  actionPressed: {
+    opacity: 0.65,
+  },
+  editLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  deleteLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
   },
 });
