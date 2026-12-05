@@ -95,3 +95,9 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Local Codex instructions and skills
+/backend/AGENTS.md
+/backend/AGENTS.override.md
+/backend/.agents/
+/backend/IMPLEMENTATION_PLAN.md

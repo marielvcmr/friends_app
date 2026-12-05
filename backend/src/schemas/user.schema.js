@@ -76,3 +76,7 @@ export const userProfileParamsSchema = z.strictObject({
     .regex(/^[a-fA-F0-9]{24}$/, 'Expected a MongoDB ObjectId')
     .toLowerCase(),
 });
+
+export const deleteAccountSchema = z.strictObject({
+  currentPassword: z.string().min(1),
+});

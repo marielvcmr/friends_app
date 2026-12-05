@@ -5,6 +5,7 @@ import { User } from '../models/user.model.js';
 import { AppError } from '../utils/appError.js';
 import { pairKey } from '../utils/pairKey.js';
 import { friendshipDto, publicUser } from '../utils/serializers.js';
+import { withAccountWrites } from './accountWrites.js';
 
 const reopenableStatuses = ['rejected', 'cancelled', 'removed'];
 
@@ -22,6 +23,10 @@ export async function sendRequest(requesterId, recipientId) {
     throw new AppError(404, 'NOT_FOUND', 'Recipient not found');
   }
 
+  return withAccountWrites([requesterId, recipientId], () => saveRequest(requesterId, recipientId));
+}
+
+async function saveRequest(requesterId, recipientId) {
   const pair = pairKey(requesterId, recipientId);
 
   const reopened = await Friendship.findOneAndUpdate(
@@ -130,13 +135,22 @@ const transitions = {
 };
 
 export async function updateFriendship(friendshipId, actorId, action) {
+  const filter = { _id: friendshipId, $or: [{ userA: actorId }, { userB: actorId }] };
+  const pair = await Friendship.findOne(filter).select('userA userB');
+
+  if (!pair) {
+    throw new AppError(404, 'NOT_FOUND', 'Friendship not found');
+  }
+
+  const peerId = pair.userA.toString() === actorId ? pair.userB : pair.userA;
+  return withAccountWrites([actorId, peerId], () => applyTransition(filter, actorId, action));
+}
+
+function applyTransition(filter, actorId, action) {
   const transition = transitions[action];
 
   return mongoose.connection.transaction(async session => {
-    const current = await Friendship.findOne({
-      _id: friendshipId,
-      $or: [{ userA: actorId }, { userB: actorId }],
-    }).session(session);
+    const current = await Friendship.findOne(filter).session(session);
 
     if (!current) {
       throw new AppError(404, 'NOT_FOUND', 'Friendship not found');
